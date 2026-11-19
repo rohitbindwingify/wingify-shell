@@ -1,14 +1,13 @@
 /**
- * Shell Commerce marks — candidate icons for the Commerce rail item, each as outline (idle) +
- * fill (selected). Drawn on the same 256 grid / 16-unit round stroke as the VWO sprite's
- * phosphor icons (see MegaphoneIcons). Not in the VWO sprite — prototype-only designs.
+ * Shell Commerce marks — asset storefront outline (idle) + fill (selected).
+ * Paths from commerce-storefront-line.svg / commerce-storefront-fill.svg.
  *
- *   ShellCommerceIcon / ShellCommerceFillIcon   bag with spark (wired in navigation.ts)
- *   ShellBagIcon / ShellBagFillIcon             bag, no spark
+ *   ShellCommerceIcon / ShellCommerceFillIcon   storefront (wired in navigation.ts)
+ *   ShellBagIcon / ShellBagFillIcon             bag, no spark (legacy candidates)
  *   ShellCartSparkIcon / ShellCartSparkFillIcon cart with spark
  *   ShellCartIcon / ShellCartFillIcon           cart, no spark
  */
-import type { ReactNode, SVGProps } from "react";
+import { type ReactNode, type SVGProps } from "react";
 import { cn } from "@/lib/utils";
 
 type ShellIconProps = SVGProps<SVGSVGElement> & {
@@ -25,8 +24,6 @@ const STROKE = {
 
 const BAG_BODY = "M50,80H206L224,216H32Z";
 const BAG_HANDLE = "M88,80V72a40,40,0,0,1,80,0v8";
-const BAG_SPARK = "M128,112Q136.4,141.6 166,150Q136.4,158.4 128,188Q119.6,158.4 90,150Q119.6,141.6 128,112Z";
-const BAG_SPARK_HOLE = "M128,108Q137.2,140.8 170,150Q137.2,159.2 128,192Q118.8,159.2 86,150Q118.8,140.8 128,108Z";
 
 const CART_LINE = "M16,32H40L76.6,163.7A16,16,0,0,0,92,176H190a16,16,0,0,0,15.4-11.7L232,72H51.1";
 const CART_BASKET = "M51.1,72H232L205.4,164.3A16,16,0,0,1,190,176H92A16,16,0,0,1,76.6,163.7Z";
@@ -70,24 +67,44 @@ function Wheels() {
   );
 }
 
-/** Bag with spark — unselected. */
+const STOREFRONT_STROKE = {
+  fill: "none",
+  stroke: "currentColor",
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  strokeWidth: 16,
+} as const;
+
+/** Storefront — unselected (commerce-storefront-line.svg). */
 export function ShellCommerceIcon(props: ShellIconProps) {
   return (
     <Svg {...props}>
-      <path d={BAG_BODY} {...STROKE} />
-      <path d={BAG_HANDLE} {...STROKE} />
-      <Spark d={BAG_SPARK} />
+      <path d="M32,96L50,46Q52,40,58,40H198Q204,40,206,46L224,96Z" {...STOREFRONT_STROKE} />
+      <path d="M32,96V108A32,32,0,0,0,96,108A32,32,0,0,0,160,108A32,32,0,0,0,224,108V96" {...STOREFRONT_STROKE} />
+      <path d="M48,136V215H208V136" {...STOREFRONT_STROKE} />
     </Svg>
   );
 }
 
-/** Bag with spark — selected (spark knocked out). */
+/** Storefront — selected (commerce-storefront-fill.svg). */
 export function ShellCommerceFillIcon(props: ShellIconProps) {
   return (
-    <Svg {...props}>
-      <path fillRule="evenodd" clipRule="evenodd" fill="currentColor" d={BAG_BODY + BAG_SPARK_HOLE} />
-      <path d={BAG_BODY} {...STROKE} />
-      <path d={BAG_HANDLE} {...STROKE} />
+    <Svg {...props} fill="currentColor">
+      <path
+        d="M32,96L50,46Q52,40,58,40H198Q204,40,206,46L224,96Z"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={16}
+      />
+      <path
+        d="M32,96V108A32,32,0,0,0,96,108A32,32,0,0,0,160,108A32,32,0,0,0,224,108V96Z"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={16}
+      />
+      <path d="M40,154.1A52,52,0,0,0,96,149A52,52,0,0,0,160,149A52,52,0,0,0,216,154.1V215a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8Z" />
     </Svg>
   );
 }

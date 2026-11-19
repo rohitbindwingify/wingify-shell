@@ -1,6 +1,6 @@
 /*
- * Change summary: Commerce is hidden from the rail via HIDDEN_NAV_PATHS (used by visibleNav and
- * PINNABLE_PATHS); its routes and pages are unchanged.
+ * Change summary: Commerce is on the rail again (no longer in HIDDEN_NAV_PATHS) and pinned by
+ * default. Rail mark is the bag-and-cursor icon. Routes and pages are unchanged.
  * Journey analytics, Behaviour analytics and User feedback are products inside one "Analytics"
  * suite item, shown as always-visible nested accordion rows (existing NavLeaf `items` pattern).
  * NavItem `suite` makes the hover flyout two-panel (products left, hovered product's pages right).
@@ -1182,7 +1182,8 @@ export function resolveJdSwitcherItem(pathname: string): JdSwitcherItem | undefi
 }
 
 /** Products kept in NAV (routes, breadcrumbs) but hidden from the rail and never pinnable. */
-export const HIDDEN_NAV_PATHS: string[] = ["/commerce"];
+export const HIDDEN_NAV_PATHS: string[] = [];
+// @undo — Commerce hidden from the rail: ["/commerce"]
 
 export const PINNABLE_PATHS = NAV.filter(
   (i) => i.pinnable && !HIDDEN_NAV_PATHS.includes(i.path)
@@ -1197,6 +1198,7 @@ export const DEFAULT_PINNED_PATHS = [
   "/experimentation",
   "/personalize",
   "/feature-management",
+  "/commerce",
   "/analytics", // @undo — was "/insights" (Behavior Analytics) before the Analytics suite
   "/plan",
 ].filter((path) => PINNABLE_PATHS.includes(path));
