@@ -1,4 +1,5 @@
-/* Change summary: saved "/insights" (Behavior Analytics) and "/pulse" (User Feedback) pins now map to the merged "/analytics" suite. */
+/* Change summary: saved "/insights" (Behavior Analytics) and "/pulse" (User Feedback) pins now map to the merged "/analytics" suite.
+ * v1: Commerce is on the rail, so an existing pin list gains "/commerce" once. */
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { DEFAULT_PINNED_PATHS, PINNABLE_PATHS } from "../config/navigation";
@@ -60,6 +61,14 @@ export const useUIStore = create<UIState>()(
     {
       // v4: smaller default pin set + Hide from / Show in sidebar copy.
       name: "wingify-ui-v4",
+      version: 1,
+      migrate: (persisted, version) => {
+        const state = (persisted ?? {}) as Partial<UIState>;
+        if (version < 1 && Array.isArray(state.pinnedPaths) && !state.pinnedPaths.includes("/commerce")) {
+          return { ...state, pinnedPaths: [...state.pinnedPaths, "/commerce"] };
+        }
+        return state;
+      },
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<UIState>;
         return {
