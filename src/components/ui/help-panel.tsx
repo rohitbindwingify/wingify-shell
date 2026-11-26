@@ -1,6 +1,6 @@
 /** Help panel — reader order, with a designed surface for each step. */
 
-import { useEffect, useState, type ComponentType, type ReactElement, type SVGProps } from "react";
+import { useEffect, useState, type ComponentType, type ReactElement, type ReactNode, type SVGProps } from "react";
 import {
   BookOpen,
   Calendar,
@@ -315,9 +315,12 @@ const PREVIEW_TIERS: { tier: HelpMrrTier; label: string }[] = [
 export function HelpPanel({
   profile,
   onPreviewTier,
+  lead,
 }: {
   profile: HelpSupportProfile;
   onPreviewTier?: (tier: HelpMrrTier) => void;
+  /** Full-width block above the team (e.g. the AI guide entry). */
+  lead?: ReactNode;
 }) {
   const stepped = profile.contacts.length > 1;
   const { phone, email } = profile.support;
@@ -448,12 +451,11 @@ export function HelpPanel({
         ) : null}
       </header>
 
-      <div
-        className={cn(
-          "min-h-0 flex-1 overflow-y-auto",
-          stepped && "grid grid-cols-2 items-stretch"
-        )}
-      >
+      <div className="min-h-0 flex-1 overflow-y-auto">
+      {lead ? (
+        <div className="border-b border-border bg-background px-4 py-4">{lead}</div>
+      ) : null}
+      <div className={cn(stepped && "grid grid-cols-2 items-stretch")}>
         {stepped ? (
           <>
             <div className="bg-muted px-4 py-5">{team}</div>
@@ -469,6 +471,7 @@ export function HelpPanel({
             {support}
           </div>
         )}
+      </div>
       </div>
     </div>
   );

@@ -8,6 +8,7 @@ import {
   Layers,
   Package,
   Plug,
+  Rocket,
   Shield,
   Zap,
 } from "@/components/icons/protoLucide";
@@ -18,6 +19,8 @@ import {
 } from "@/data/getStarted";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/store/workspace";
+import { FIRST_TEST_STEPS } from "@/data/firstTestOnboarding";
+import { completedCount, useFirstTestStore } from "@/store/firstTestOnboarding";
 
 type GetStartedSidebarProps = {
   activeItemId: string;
@@ -45,12 +48,39 @@ export default function GetStartedSidebar({
   onToggleGroup,
 }: GetStartedSidebarProps) {
   const setWorkspaceId = useWorkspaceStore((s) => s.setWorkspaceId);
+  const firstTestDone = useFirstTestStore((s) => completedCount(s));
   const basicSetup = GET_STARTED_TOP_LINKS.find((link) => link.id === "basic-setup");
   const integrations = GET_STARTED_TOP_LINKS.find((link) => link.id === "integrations");
 
   return (
     <aside className="flex w-[220px] shrink-0 flex-col gap-6">
       <nav className="space-y-1">
+        <button
+          type="button"
+          onClick={() => onItemSelect("first-test")}
+          className={cn(
+            "flex w-full items-center gap-2.5 rounded-md px-3 py-2.5 text-left text-sm transition-colors",
+            activeItemId === "first-test" ? navItemActive : navItemIdle
+          )}
+        >
+          <Rocket
+            className={cn(
+              "size-3.5 shrink-0",
+              activeItemId === "first-test"
+                ? "text-secondary-foreground"
+                : "text-muted-foreground"
+            )}
+            aria-hidden
+          />
+          <span className="min-w-0 flex-1 truncate">Launch your first test</span>
+          {firstTestDone > 0 && firstTestDone < FIRST_TEST_STEPS.length ? (
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {firstTestDone}/{FIRST_TEST_STEPS.length}
+            </span>
+          ) : firstTestDone === FIRST_TEST_STEPS.length ? (
+            <CheckCircle2 className="size-3.5 shrink-0 text-success-fg" aria-label="Completed" />
+          ) : null}
+        </button>
         {basicSetup && (
           <button
             key={basicSetup.id}

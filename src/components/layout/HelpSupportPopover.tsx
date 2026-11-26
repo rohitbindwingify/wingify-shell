@@ -7,6 +7,7 @@ import {
   useState,
   type ReactElement,
 } from "react";
+import GuideHelpCard from "@/components/guide/GuideHelpCard";
 import { HelpPanel } from "@/components/ui/help-panel";
 import {
   Popover,
@@ -102,6 +103,7 @@ export default function HelpSupportPopover({
             <HelpPanel
               profile={HELP_SUPPORT[tier]}
               onPreviewTier={setTier}
+              lead={<GuideHelpCard onStarted={() => setOpenBoth(false)} />}
             />
           </div>
         </PopoverContent>
