@@ -1,4 +1,5 @@
 import { Outlet } from "react-router-dom";
+import GuideCallDock from "@/components/guide/GuideCallDock";
 import FontController from "./FontController";
 import { GetStartedGate } from "./GetStartedGate";
 import NavIntroModal from "./NavIntroModal";
@@ -23,6 +24,7 @@ export default function RootChrome() {
       <FontController />
       <RebrandingIntroModal />
       <NavIntroModal />
+      <GuideCallDock />
     </div>
   );
 }

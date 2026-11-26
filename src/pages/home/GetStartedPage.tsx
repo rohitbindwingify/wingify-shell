@@ -1,10 +1,12 @@
 // Home → Get Started — onboarding checklist + detail cards (product screenshots, our theme).
 
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   getStartedGroupForItem,
   resolveGetStartedContent,
 } from "@/data/getStarted";
+import FirstTestFlow from "./get-started/FirstTestFlow";
 import GetStartedDetailPanel from "./get-started/GetStartedDetailPanel";
 import GetStartedPageFooter from "./get-started/GetStartedPageFooter";
 import GetStartedSidebar from "./get-started/GetStartedSidebar";
@@ -14,7 +16,10 @@ import { useIsGetStartedLocked } from "@/store/getStartedOnboarding";
 
 export default function GetStartedPage() {
   const locked = useIsGetStartedLocked();
-  const [activeItemId, setActiveItemId] = useState("basic-setup");
+  const [params, setParams] = useSearchParams();
+  const onFirstTest = params.get("track") === "first-test";
+  const [selectedItemId, setActiveItemId] = useState("basic-setup");
+  const activeItemId = onFirstTest ? "first-test" : selectedItemId;
   const [activeTaskId, setActiveTaskId] = useState<string | null>("debug-website");
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     "manage-data": true,
@@ -28,6 +33,11 @@ export default function GetStartedPage() {
   );
 
   const handleItemSelect = (itemId: string) => {
+    if (itemId === "first-test") {
+      setParams({ track: "first-test" });
+      return;
+    }
+    if (onFirstTest) setParams({});
     setActiveItemId(itemId);
     const groupId = getStartedGroupForItem(itemId);
     if (groupId) {
@@ -51,6 +61,8 @@ export default function GetStartedPage() {
 
         {locked ? (
           <GetStartedUnlockPanel />
+        ) : onFirstTest ? (
+          <FirstTestFlow />
         ) : content?.kind === "task-list" ? (
           <GetStartedTaskPanel
             label={content.label}

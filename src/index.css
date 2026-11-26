@@ -894,3 +894,23 @@ table > thead > tr:has(> th) > th [class*="text-foreground"] {
   --veil-hover: 10%;
   --veil-press: 16%;
 }
+
+/* Wingz Guide spotlight — element the live guide is pointing at. */
+[data-guide-active] {
+  outline: 2px solid var(--foreground);
+  outline-offset: 4px;
+  border-radius: var(--radius);
+  animation: guide-spotlight 1.6s ease-in-out infinite;
+  scroll-margin: 120px;
+}
+@keyframes guide-spotlight {
+  0%, 100% { outline-color: var(--foreground); }
+  50% { outline-color: transparent; }
+}
+@keyframes guide-wave {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-guide-active] { animation: none; }
+}
