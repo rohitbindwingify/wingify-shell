@@ -1,4 +1,6 @@
 /*
+ * Change summary: Custom segment chips no longer show a pencil unless the chip
+ * can actually be edited. Reuses AppliedSegmentChip.
  * Change summary: Segment comparison and dimensions are mutually exclusive. While segments
  * are selected, Dimensions stays disabled; while dimensions are applied, Segments stays
  * disabled. Reuses the existing filter chips; selected chips can still be removed.
@@ -653,7 +655,8 @@ function AppliedSegmentChip({
   onRemove: () => void;
   onEdit?: () => void;
 }) {
-  const isCustom = /^Custom \d+$/i.test(name) || Boolean(onEdit);
+  // @undo Decorative pencil on names matching "Custom N" even with no edit action:
+  // const isCustom = /^Custom \d+$/i.test(name) || Boolean(onEdit);
   return (
     <span className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background pl-2.5 pr-1 text-sm text-foreground">
       {kind ? (
@@ -664,7 +667,7 @@ function AppliedSegmentChip({
         )
       ) : null}
       <span className="max-w-[160px] truncate">{name}</span>
-      {isCustom && onEdit ? (
+      {onEdit ? (
         <button
           type="button"
           onClick={onEdit}
@@ -673,8 +676,6 @@ function AppliedSegmentChip({
         >
           <Pencil className="h-3 w-3" aria-hidden />
         </button>
-      ) : isCustom ? (
-        <Pencil className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
       ) : null}
       <button
         type="button"

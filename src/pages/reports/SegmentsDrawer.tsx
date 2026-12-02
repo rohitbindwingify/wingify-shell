@@ -1,4 +1,8 @@
 /*
+ * Change summary: Clicking a segment name checks it. The comparison bar appears
+ * only when two or more segments are selected. All visitors stays selected until
+ * another segment is chosen, then it is locked until the list is empty again.
+ * Reuses the existing segment row and picker.
  * Change summary: Segments picker can be disabled while dimensions are applied,
  * so segment comparison and dimensions stay mutually exclusive. Reuses the
  * existing trigger button.
@@ -53,6 +57,7 @@ import {
   describeCustomSegment,
   findSegmentByLabel,
   makeCondition,
+  DEFAULT_SEGMENT_LABEL,
   STANDARD_SEGMENTS,
   type SegmentAttribute,
   type SegmentCondition,
@@ -87,6 +92,12 @@ const SEGMENT_GROUPS: SegmentGroup[] = STANDARD_SEGMENTS.map((c) => ({
 }));
 
 const ALL_SEGMENTS = SEGMENT_GROUPS.flatMap((g) => g.items);
+
+/** All visitors is the fallback. Any other pick replaces it until the list is empty. */
+function normalizeSegmentSelection(names: string[]): string[] {
+  const others = names.filter((name) => name !== DEFAULT_SEGMENT_LABEL);
+  return others.length === 0 ? [DEFAULT_SEGMENT_LABEL] : others;
+}
 
 function findSegment(name: string): Segment | undefined {
   return ALL_SEGMENTS.find((s) => s.name === name);
@@ -203,6 +214,7 @@ function SegmentRow({
   focused,
   unsaved,
   hoverSwitchesPane,
+  disabled,
   onToggle,
   onFocus,
   onSave,
@@ -216,6 +228,8 @@ function SegmentRow({
   unsaved?: boolean;
   /** When false (editing an unsaved custom), only click switches the right pane. */
   hoverSwitchesPane: boolean;
+  /** All visitors cannot be checked while another segment is selected. */
+  disabled?: boolean;
   onToggle: () => void;
   onFocus: () => void;
   onSave?: () => void;
@@ -236,7 +250,9 @@ function SegmentRow({
       <Checkbox
         id={`segment-${segment.name}`}
         checked={checked}
+        disabled={disabled}
         onCheckedChange={() => {
+          if (disabled) return;
           onFocus();
           onToggle();
         }}
@@ -245,11 +261,16 @@ function SegmentRow({
       />
       <button
         type="button"
-        onClick={onFocus}
+        onClick={() => {
+          onFocus();
+          if (!disabled) onToggle();
+        }}
         title={segment.name}
+        aria-pressed={checked}
         className={cn(
           "min-w-0 max-w-[18ch] flex-1 truncate text-left text-sm",
-          checked ? "font-medium text-foreground" : "text-foreground"
+          checked ? "font-medium text-foreground" : "text-foreground",
+          disabled && "cursor-default"
         )}
       >
         {segment.name}
@@ -621,7 +642,15 @@ function CustomLogicBuilder({
 // Shared picker state so the mini dropdown and full drawer stay in sync when
 // expanding / collapsing without losing the in-progress draft.
 function useSegmentsState(value: string[]) {
-  const [draft, setDraft] = useState<string[]>(value);
+  const [draft, setDraftRaw] = useState<string[]>(() =>
+    normalizeSegmentSelection(value)
+  );
+  const setDraft: Dispatch<SetStateAction<string[]>> = (action) => {
+    setDraftRaw((prev) => {
+      const next = typeof action === "function" ? action(prev) : action;
+      return normalizeSegmentSelection(next);
+    });
+  };
   const [category, setCategory] = useState<CategoryId>("all");
   const [search, setSearch] = useState("");
   const [focused, setFocused] = useState<string>(
@@ -637,7 +666,7 @@ function useSegmentsState(value: string[]) {
   const [nameError, setNameError] = useState<string | null>(null);
 
   const resetFromValue = (next: string[]) => {
-    setDraft(next);
+    setDraft(normalizeSegmentSelection(next));
     setCategory("all");
     setSearch("");
     setFocused(next[0] ?? ALL_SEGMENTS[0]!.name);
@@ -1177,6 +1206,10 @@ function SegmentsPickerPanel({
                           key={segment.name}
                           segment={segment}
                           checked={draft.includes(segment.name)}
+                          disabled={
+                            segment.name === DEFAULT_SEGMENT_LABEL &&
+                            draft.some((name) => name !== DEFAULT_SEGMENT_LABEL)
+                          }
                           focused={focused === segment.name}
                           unsaved={unsaved}
                           hoverSwitchesPane={!focusedUnsaved}
@@ -1256,18 +1289,13 @@ function SegmentsPickerPanel({
         </div>
       </div>
 
-      {/* Selected for comparison — always visible above Apply so users can
-          review (and remove) before committing. Shared by mini + drawer. */}
-      <div className="shrink-0 border-t border-border px-4 py-3">
-        <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-          <span className="pt-1 text-xs font-medium text-muted-foreground">
-            Selected for comparison
-          </span>
-          {draft.length === 0 ? (
-            <p className="pt-1 text-sm text-muted-foreground">
-              None yet — check segments above to include them.
-            </p>
-          ) : (
+      {/* Comparison chips only after a second segment is checked. */}
+      {draft.length > 1 ? (
+        <div className="shrink-0 border-t border-border px-4 py-3">
+          <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+            <span className="pt-1 text-xs font-medium text-muted-foreground">
+              Selected for comparison
+            </span>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
               {draft.map((name) => (
                 <span
@@ -1298,9 +1326,9 @@ function SegmentsPickerPanel({
                 </span>
               ))}
             </div>
-          )}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {/* Footer */}
       <div className="flex h-14 shrink-0 items-center justify-end gap-3 border-t border-border px-4">
@@ -1308,7 +1336,7 @@ function SegmentsPickerPanel({
           variant="ghost"
           onClick={() => setDraft([])}
           className="text-foreground"
-          disabled={draft.length === 0}
+          disabled={!draft.some((name) => name !== DEFAULT_SEGMENT_LABEL)}
         >
           Clear
         </Button>
@@ -1471,7 +1499,8 @@ export function SegmentsSelector({
       : `Segments(${value.length})`;
 
   const apply = () => {
-    onChange(seg.draft);
+    // All visitors means "no segment filter" — don't store it as a comparison.
+    onChange(seg.draft.filter((name) => name !== DEFAULT_SEGMENT_LABEL));
     setMode("closed");
   };
 
