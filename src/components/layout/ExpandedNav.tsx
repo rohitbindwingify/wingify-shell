@@ -428,7 +428,13 @@ export default function ExpandedNav({
     // Settings/Profile float in both modes; product flyouts are collapsed-only.
     if (expanded && !(item.flyoutOnly && item.sections)) return;
     if (navLocked && item.path !== "/home") return;
-    if (!item.sections?.length) return;
+    if (!item.sections?.length) {
+      // Direct item: drop any open product flyout now so it hands off to the
+      // item's tooltip in one beat (same feel as switching between products).
+      window.clearTimeout(closeTimer.current);
+      setFlyout(null);
+      return;
+    }
     window.clearTimeout(closeTimer.current);
     closeMore();
     const rect = target.getBoundingClientRect();
@@ -1585,6 +1591,7 @@ export default function ExpandedNav({
         {flyout && flyoutItem?.sections && (
           <div
             ref={flyoutRef}
+            data-rail-surface
             className="fixed z-40 animate-scale-in duration-200"
             style={
               flyout.placement === "above"
@@ -1625,6 +1632,7 @@ export default function ExpandedNav({
         {!expanded && moreFlyout && unpinned.length > 0 && (
           <div
             ref={moreFlyoutRef}
+            data-rail-surface
             className="fixed z-40 animate-scale-in duration-200"
             style={{
               left: RAIL_WIDTH + FLYOUT_PANEL_GAP_PX,
@@ -1702,6 +1710,7 @@ export default function ExpandedNav({
         {!expanded && moreFlyout && moreNested && moreNestedItem?.sections && (
           <div
             ref={moreNestedRef}
+            data-rail-surface
             className="fixed z-40 animate-scale-in duration-200"
             style={{
               left:
