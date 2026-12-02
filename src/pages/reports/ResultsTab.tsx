@@ -1,4 +1,9 @@
 /*
+ * Change summary: Segment comparison and dimensions are mutually exclusive. While segments
+ * are selected, Dimensions stays disabled; while dimensions are applied, Segments stays
+ * disabled. Reuses the existing filter chips; selected chips can still be removed.
+ * Change summary: Selected chips fill the row by width (ResizeObserver) instead of a fixed
+ * cap of 4. Reuses AppliedSegmentChip; leftover chips stay behind "+N more".
  * Change summary: Compare Metrics now uses the library's Columns2 icon (button, compare panel
  * header, empty state) instead of Columns3. Reuses the existing protoLucide icon set.
  * @undo: swap `Columns2` back to `Columns3` at the three Compare Metrics spots and restore the
@@ -32,7 +37,6 @@ import {
   // Columns2,
   // Columns3,
   // SquareStack,
-  Compass,
   Construction,
   Crosshair,
   Download,
@@ -40,6 +44,8 @@ import {
   GripVertical,
   HelpCircle,
   Info,
+  Layers,
+  Users,
   LineChart,
   MousePointerClick,
   MoreVertical,
@@ -450,19 +456,18 @@ function GraphBadge({ tone, children }: { tone: BadgeTone; children: ReactNode }
 
 const MAX_VISITOR_DIMENSIONS = 2;
 
-const filterPanelRowClass = "flex items-start gap-x-1";
-const filterPanelLabelClass =
-  "flex w-[6.75rem] shrink-0 items-center gap-1.5 pt-1 text-sm text-muted-foreground";
-const filterPanelChipsClass =
-  "flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-2.5";
-const filterPanelInsetClass = "px-5 py-4";
-
-// ---------------------------------------------------------------------------
-// Filter bar
-
 function FunnelIcon({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 14 14" className={className} fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg
+      viewBox="0 0 14 14"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
       <path d="M1.5 2h11l-4.2 5v4l-2.6 1.3V7z" />
     </svg>
   );
@@ -487,6 +492,9 @@ function CompareMetricsIcon({ className }: { className?: string }) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Filter bar — compact "Filter by" chips + "Selected" segment chips (mock).
+
 function MultiSelectFilterChip({
   icon,
   label,
@@ -495,9 +503,8 @@ function MultiSelectFilterChip({
   onChange,
   maxSelections,
   plain,
-  stacked,
-  emptyValue = "-",
-  sublabel,
+  disabled = false,
+  disabledReason,
 }: {
   icon?: ReactNode;
   label: string;
@@ -507,69 +514,60 @@ function MultiSelectFilterChip({
   maxSelections?: number;
   /** Text-only chip for the results filter bar. */
   plain?: boolean;
-  /** Two-line report filter segment. */
-  stacked?: boolean;
-  emptyValue?: string;
-  sublabel?: string;
+  /** Blocks opening the menu. Existing chips can still be removed elsewhere. */
+  disabled?: boolean;
+  disabledReason?: string;
 }) {
   const summary =
-    value.length === 0 ? (stacked ? emptyValue : label) : value.join(", ");
+    value.length === 0
+      ? label
+      : value.length === 1
+        ? value[0]
+        : `${label}(${value.length})`;
 
   const toggle = (option: string) => {
     const isSelected = value.includes(option);
-    if (!isSelected && maxSelections !== undefined && value.length >= maxSelections) return;
+    if (!isSelected && maxSelections !== undefined && value.length >= maxSelections)
+      return;
     onChange(
-      isSelected
-        ? value.filter((v) => v !== option)
-        : [...value, option]
+      isSelected ? value.filter((v) => v !== option) : [...value, option]
     );
   };
 
   return (
     <Popover>
+      <span
+        title={disabled ? disabledReason : undefined}
+        className={cn("inline-flex", disabled && "cursor-not-allowed")}
+      >
       <PopoverTrigger asChild>
         <button
           type="button"
-          title={summary}
+          title={disabled ? undefined : summary}
+          disabled={disabled}
           className={cn(
-            stacked
-              ? "flex h-full min-w-0 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40 data-[state=open]:bg-muted/50"
-              : "inline-flex items-center rounded-md border border-border bg-background text-sm transition-colors hover:bg-muted/60 data-[state=open]:bg-muted/60",
-            !stacked &&
+            "inline-flex items-center rounded-md border border-border bg-background text-sm transition-colors hover:bg-muted/60 data-[state=open]:bg-muted/60",
+            plain
+              ? "h-8 px-3 text-foreground/80"
+              : "h-7 gap-1.5 px-2.5 text-foreground/80",
+            value.length > 0 &&
               (plain
-                ? "h-8 px-3 text-foreground/80"
-                : "h-7 gap-1.5 px-2.5 text-foreground/80"),
-            !stacked && value.length > 0 && "text-foreground"
+                ? "text-foreground"
+                : "border-foreground/30 bg-accent/40 text-foreground"),
+            disabled &&
+              "pointer-events-none cursor-not-allowed opacity-50 hover:bg-background"
           )}
         >
-          {stacked ? (
-            <>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold leading-5 text-foreground">
-                  {summary}
-                </span>
-                <span className="block text-xs leading-4 text-muted-foreground">
-                  {sublabel ?? label}
-                </span>
-              </span>
-              <ChevronDown
-                className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                aria-hidden
-              />
-            </>
-          ) : (
-            <>
-              {!plain && icon}
-              <span className={cn("truncate", plain ? "" : "max-w-[180px]")}>
-                {summary}
-              </span>
-              {!plain && (
-                <ChevronDown className="h-3.5 w-3.5 opacity-50" aria-hidden />
-              )}
-            </>
+          {!plain && icon}
+          <span className={cn("truncate", plain ? "" : "max-w-[180px]")}>
+            {summary}
+          </span>
+          {!plain && (
+            <ChevronDown className="h-3.5 w-3.5 opacity-50" aria-hidden />
           )}
         </button>
       </PopoverTrigger>
+      </span>
       <PopoverContent align="start" className="w-56 p-2">
         <div className="max-h-[240px] space-y-0.5 overflow-y-auto">
           {options.map((option) => {
@@ -643,6 +641,53 @@ function dateRangeToStored(range: DateRange): ReportDateRange {
   };
 }
 
+function AppliedSegmentChip({
+  name,
+  kind,
+  onRemove,
+  onEdit,
+}: {
+  name: string;
+  /** Segment chips carry a Users glyph; Dimension chips a Layers glyph. */
+  kind?: "segment" | "dimension";
+  onRemove: () => void;
+  onEdit?: () => void;
+}) {
+  const isCustom = /^Custom \d+$/i.test(name) || Boolean(onEdit);
+  return (
+    <span className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background pl-2.5 pr-1 text-sm text-foreground">
+      {kind ? (
+        kind === "segment" ? (
+          <Users className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        ) : (
+          <Layers className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        )
+      ) : null}
+      <span className="max-w-[160px] truncate">{name}</span>
+      {isCustom && onEdit ? (
+        <button
+          type="button"
+          onClick={onEdit}
+          aria-label={`Edit ${name}`}
+          className="flex h-4 w-4 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <Pencil className="h-3 w-3" aria-hidden />
+        </button>
+      ) : isCustom ? (
+        <Pencil className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
+      ) : null}
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={`Remove ${name}`}
+        className="flex h-4 w-4 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      >
+        <X className="h-3.5 w-3.5" aria-hidden />
+      </button>
+    </span>
+  );
+}
+
 function FilterBar({
   campaignId,
   right,
@@ -665,248 +710,228 @@ function FilterBar({
       campaignTo: fromYmd(range.to),
     });
   }, [campaign]);
-  const showTrailing = Boolean(right);
+
+  const [selectedExpanded, setSelectedExpanded] = useState(false);
+  /** Segments first, then Dimensions — one combined selection list. */
+  const selectedItems = useMemo(
+    () => [
+      ...segments.map(
+        (name) => ({ name, kind: "segment" as const }) as const
+      ),
+      ...dimensions.map(
+        (name) => ({ name, kind: "dimension" as const }) as const
+      ),
+    ],
+    [segments, dimensions]
+  );
+  // @undo Fixed cap of 4, replaced by width-based fit below.
+  // const SELECTED_COLLAPSED_CAP = 4;
+  // const collapsed = !selectedExpanded && selectedItems.length > SELECTED_COLLAPSED_CAP;
+  // const visibleItems = collapsed
+  //   ? selectedItems.slice(0, SELECTED_COLLAPSED_CAP)
+  //   : selectedItems;
+  const chipRowRef = useRef<HTMLDivElement>(null);
+  const measureRowRef = useRef<HTMLDivElement>(null);
+  const moreMeasureRef = useRef<HTMLSpanElement>(null);
+  const [fittedCount, setFittedCount] = useState(selectedItems.length);
+
+  useLayoutEffect(() => {
+    const row = chipRowRef.current;
+    const measure = measureRowRef.current;
+    if (!row || !measure) return;
+
+    const CHIP_GAP_PX = 8; // gap-2
+
+    const sync = () => {
+      const available = row.clientWidth;
+      const chipEls = Array.from(
+        measure.querySelectorAll<HTMLElement>("[data-selected-chip]")
+      );
+      const widths = chipEls.map((el) => el.offsetWidth);
+      const moreEl = moreMeasureRef.current;
+
+      const chipsWidth = (count: number) => {
+        let used = 0;
+        for (let i = 0; i < count; i++) {
+          used += widths[i]! + (i > 0 ? CHIP_GAP_PX : 0);
+        }
+        return used;
+      };
+
+      if (widths.length === 0) {
+        setFittedCount(0);
+        return;
+      }
+
+      if (chipsWidth(widths.length) <= available) {
+        setFittedCount(widths.length);
+        return;
+      }
+
+      let fit = 0;
+      for (let count = widths.length - 1; count >= 0; count--) {
+        if (moreEl) moreEl.textContent = `+${widths.length - count} more`;
+        const moreWidth = moreEl?.offsetWidth ?? 0;
+        const need =
+          chipsWidth(count) + (count > 0 ? CHIP_GAP_PX : 0) + moreWidth;
+        if (need <= available) {
+          fit = count;
+          break;
+        }
+      }
+      setFittedCount(fit);
+    };
+
+    const observer = new ResizeObserver(sync);
+    observer.observe(row);
+    sync();
+    return () => observer.disconnect();
+  }, [selectedItems]);
+
+  /** One line of whatever fits; the rest hide behind "+N more". */
+  const overflows = fittedCount < selectedItems.length;
+  const collapsed = overflows && !selectedExpanded;
+  const visibleItems = collapsed
+    ? selectedItems.slice(0, fittedCount)
+    : selectedItems;
+  const hiddenCount = selectedItems.length - visibleItems.length;
+
+  const renderSelectedChip = (
+    item: (typeof selectedItems)[number],
+    keyPrefix = ""
+  ) => (
+    <AppliedSegmentChip
+      key={`${keyPrefix}${item.kind}-${item.name}`}
+      name={item.name}
+      kind={item.kind}
+      onRemove={() =>
+        item.kind === "segment"
+          ? updateSharedFilters(campaignId, {
+              segments: segments.filter((s) => s !== item.name),
+            })
+          : updateSharedFilters(campaignId, {
+              dimensions: dimensions.filter((d) => d !== item.name),
+            })
+      }
+    />
+  );
 
   return (
-    <div className="flex items-stretch gap-3">
-      <div className="flex min-w-0 flex-1 items-stretch overflow-hidden rounded-md border border-border bg-background">
-        <div className="flex w-11 shrink-0 items-center justify-center border-r border-border">
-          <FunnelIcon className="h-3.5 w-3.5 text-muted-foreground" />
-        </div>
-        <div className="grid min-w-0 flex-1 grid-cols-3 divide-x divide-border">
-          <DateRangeDropdown
-            variant="stacked"
-            presets={datePresets}
-            value={storedToDateRange(dateRange)}
-            onChange={(range) =>
-              updateSharedFilters(campaignId, {
-                dateRange: dateRangeToStored(range),
-              })
-            }
-          />
-          <SegmentsSelector
-            stacked
-            value={segments}
-            onChange={(next) =>
-              updateSharedFilters(campaignId, { segments: next })
-            }
-          />
-          <MultiSelectFilterChip
-            stacked
-            label="Visitor Dimensions"
-            sublabel="Visitor Dimensions"
-            emptyValue="-"
-            options={REPORT_DIMENSION_OPTIONS}
-            value={dimensions}
-            onChange={(next) =>
-              updateSharedFilters(campaignId, { dimensions: next })
-            }
-            maxSelections={MAX_VISITOR_DIMENSIONS}
-          />
-        </div>
+    <div className="overflow-hidden rounded-md border border-border bg-background">
+      <div className="flex flex-wrap items-center gap-2 px-3 py-2.5">
+        <span className="shrink-0 text-sm text-muted-foreground">Filter by :</span>
+        <DateRangeDropdown
+          variant="filter"
+          presets={datePresets}
+          value={storedToDateRange(dateRange)}
+          onChange={(range) =>
+            updateSharedFilters(campaignId, {
+              dateRange: dateRangeToStored(range),
+            })
+          }
+        />
+        <SegmentsSelector
+          value={segments}
+          disabled={dimensions.length > 0}
+          disabledReason="Clear dimensions before comparing segments."
+          onChange={(next) => {
+            if (dimensions.length > 0) return;
+            updateSharedFilters(campaignId, { segments: next });
+          }}
+        />
+        <MultiSelectFilterChip
+          icon={<Layers className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+          label="Dimensions"
+          options={REPORT_DIMENSION_OPTIONS}
+          value={dimensions}
+          disabled={segments.length > 0}
+          disabledReason="Clear segments before applying dimensions."
+          onChange={(next) => {
+            if (segments.length > 0) return;
+            updateSharedFilters(campaignId, { dimensions: next });
+          }}
+          maxSelections={MAX_VISITOR_DIMENSIONS}
+        />
+        {right ? (
+          <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+            {right}
+          </div>
+        ) : null}
       </div>
-      {showTrailing ? (
-        <div className="flex shrink-0 items-center gap-2">{right}</div>
+
+      {segments.length > 0 || dimensions.length > 0 ? (
+        <div className="flex flex-wrap items-start gap-x-2 gap-y-2 border-t border-border px-3 py-2.5">
+          <span className="shrink-0 pt-1 text-sm text-muted-foreground">
+            Selected :
+          </span>
+          <div
+            ref={chipRowRef}
+            className={cn(
+              "relative flex min-w-0 flex-1 items-center gap-2",
+              collapsed ? "flex-nowrap overflow-hidden" : "flex-wrap"
+            )}
+          >
+            <div
+              ref={measureRowRef}
+              inert
+              aria-hidden
+              className="pointer-events-none invisible absolute left-0 top-0 flex w-max flex-nowrap"
+            >
+              {selectedItems.map((item) => (
+                <span
+                  key={`measure-${item.kind}-${item.name}`}
+                  data-selected-chip
+                  className="inline-flex shrink-0"
+                >
+                  {renderSelectedChip(item, "measure-")}
+                </span>
+              ))}
+              <span
+                ref={moreMeasureRef}
+                className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-md border border-dashed border-border px-2.5 text-sm"
+              >
+                +{Math.max(hiddenCount, 1)} more
+              </span>
+            </div>
+            {visibleItems.map((item) => renderSelectedChip(item))}
+            {collapsed ? (
+              <button
+                type="button"
+                onClick={() => setSelectedExpanded(true)}
+                className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-md border border-dashed border-border bg-background px-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+              >
+                +{hiddenCount} more
+              </button>
+            ) : (
+              overflows && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedExpanded(false)}
+                  className="shrink-0 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  Show less
+                </button>
+              )
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              updateSharedFilters(campaignId, { segments: [], dimensions: [] })
+            }
+            className="inline-flex shrink-0 items-center gap-1 pt-1 text-sm font-medium text-foreground hover:underline"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden />
+            Clear All
+          </button>
+        </div>
       ) : null}
     </div>
   );
 }
 
-function AppliedSegmentChip({
-  name,
-  onRemove,
-}: {
-  name: string;
-  onRemove: () => void;
-}) {
-  const isCustom = /^Custom \d+$/.test(name);
-  return (
-    <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-border bg-background pl-2 pr-1 text-xs text-foreground">
-      <span className="max-w-[140px] truncate">{name}</span>
-      {isCustom && (
-        <Pencil className="h-2.5 w-2.5 shrink-0 text-muted-foreground" aria-hidden />
-      )}
-      <button
-        type="button"
-        onClick={onRemove}
-        aria-label={`Remove ${name}`}
-        className="flex h-3.5 w-3.5 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-      >
-        <X className="h-3 w-3" aria-hidden />
-      </button>
-    </span>
-  );
-}
-
-function AppliedSegmentsRow({
-  campaignId,
-  trailing,
-}: {
-  campaignId: string;
-  trailing?: ReactNode;
-}) {
-  const { segments } = useCampaignSharedFilters(campaignId);
-  const updateSharedFilters = useReportViewsStore((s) => s.updateSharedFilters);
-  if (segments.length === 0) return null;
-
-  return (
-    <div
-      className={cn(
-        filterPanelRowClass,
-        "border-t border-surface-border",
-        filterPanelInsetClass
-      )}
-    >
-      <span className={filterPanelLabelClass}>
-        <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden />
-        Segments :
-      </span>
-      <div className={filterPanelChipsClass}>
-        {segments.map((name) => (
-          <AppliedSegmentChip
-            key={name}
-            name={name}
-            onRemove={() =>
-              updateSharedFilters(campaignId, {
-                segments: segments.filter((s) => s !== name),
-              })
-            }
-          />
-        ))}
-      </div>
-      <div className="ml-auto flex shrink-0 flex-wrap items-center gap-3 self-start">
-        {trailing ? (
-          <div className="flex items-center gap-2">{trailing}</div>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => updateSharedFilters(campaignId, { segments: [] })}
-          className="inline-flex items-center gap-1 pt-0.5 text-xs font-medium text-foreground hover:underline"
-        >
-          <X className="h-3.5 w-3.5" aria-hidden />
-          Clear All
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/* @undo Kept for reference — applied filters now live only in ResultsFilterPanel.
-function RemovableFilterChip({
-  icon,
-  label,
-  onRemove,
-}: {
-  icon: ReactNode;
-  label: string;
-  onRemove: () => void;
-}) {
-  return (
-    <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-border bg-background pl-2 pr-1 text-xs text-foreground">
-      {icon}
-      <span className="max-w-[160px] truncate">{label}</span>
-      <button
-        type="button"
-        onClick={onRemove}
-        aria-label={`Remove ${label}`}
-        className="flex h-3.5 w-3.5 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-      >
-        <X className="h-3 w-3" aria-hidden />
-      </button>
-    </span>
-  );
-}
-
-// Inline summary of every applied filter — date (when not the default campaign
-// range), segments, and dimensions — each individually removable, plus a Clear
-// all. Rendered next to the "not applicable on filtered data" banner so the
-// filters suppressing the conclusion are always visible and clearable from the
-// same spot; clearing them all makes the banner disappear. Self-hides when no
-// filter is applied.
-function AppliedFiltersInline({ campaignId }: { campaignId: string }) {
-  const { dateRange, segments, dimensions } =
-    useCampaignSharedFilters(campaignId);
-  const updateSharedFilters = useReportViewsStore((s) => s.updateSharedFilters);
-  const dateApplied = dateRange.id !== REPORT_BASE_FILTERS.dateRange.id;
-
-  if (!dateApplied && segments.length === 0 && dimensions.length === 0) {
-    return null;
-  }
-
-  const resetDate = () =>
-    updateSharedFilters(campaignId, {
-      dateRange: { ...REPORT_BASE_FILTERS.dateRange },
-    });
-
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-xs font-medium text-muted-foreground">
-        Applied filters:
-      </span>
-      {dateApplied && (
-        <RemovableFilterChip
-          icon={
-            <CalendarRange
-              className="h-3 w-3 shrink-0 text-muted-foreground"
-              aria-hidden
-            />
-          }
-          label={dateRange.label}
-          onRemove={resetDate}
-        />
-      )}
-      {segments.map((name) => (
-        <RemovableFilterChip
-          key={`segment-${name}`}
-          icon={
-            <Compass
-              className="h-3 w-3 shrink-0 text-muted-foreground"
-              aria-hidden
-            />
-          }
-          label={name}
-          onRemove={() =>
-            updateSharedFilters(campaignId, {
-              segments: segments.filter((s) => s !== name),
-            })
-          }
-        />
-      ))}
-      {dimensions.map((name) => (
-        <RemovableFilterChip
-          key={`dimension-${name}`}
-          icon={
-            <Columns3
-              className="h-3 w-3 shrink-0 text-muted-foreground"
-              aria-hidden
-            />
-          }
-          label={name}
-          onRemove={() =>
-            updateSharedFilters(campaignId, {
-              dimensions: dimensions.filter((d) => d !== name),
-            })
-          }
-        />
-      ))}
-      <button
-        type="button"
-        onClick={() =>
-          updateSharedFilters(campaignId, {
-            segments: [],
-            dimensions: [],
-            dateRange: { ...REPORT_BASE_FILTERS.dateRange },
-          })
-        }
-        className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-foreground hover:underline"
-      >
-        <X className="h-3.5 w-3.5" aria-hidden />
-        Clear all
-      </button>
-    </div>
-  );
-}
-*/
+/* @undo Previous stacked funnel filter bar + AppliedSegmentsRow / AppliedFiltersInline
+   lived above; replaced by the compact Filter by / Selected layout matching the mock. */
 
 export function ResultsFilterPanel({
   campaignId,
@@ -920,11 +945,12 @@ export function ResultsFilterPanel({
   compact?: boolean;
   campaignId: string;
   right?: ReactNode;
-  /** Renders on the applied-segments row (e.g. Group by). */
+  /** Merged into the Filter by row trailing slot (e.g. Group by). */
   appliedTrailing?: ReactNode;
   /** When true, sits inside the results/table card (no outer border/radius). */
   embedded?: boolean;
 }) {
+  const trailing = right ?? appliedTrailing;
   return (
     <div
       className={cn(
@@ -938,12 +964,8 @@ export function ResultsFilterPanel({
       {!compact && <SavedFilterBar campaignId={campaignId} embedded />}
       <FilterBar
         campaignId={campaignId}
-        right={right}
+        right={trailing}
         campaignOverride={campaignOverride}
-      />
-      <AppliedSegmentsRow
-        campaignId={campaignId}
-        trailing={appliedTrailing}
       />
     </div>
   );
@@ -4079,7 +4101,11 @@ function ResultsTable({
 }) {
   const variants = campaign.report.variants;
   const selectedSegments = filters.segments;
-  const isGrouped = selectedSegments.length > 0 && groupBy !== "none";
+  // Dimensions and segment comparison cannot be combined.
+  const isGrouped =
+    selectedSegments.length > 0 &&
+    filters.dimensions.length === 0 &&
+    groupBy !== "none";
   const minWidth = resultsTableMinWidth(columns, isGrouped);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [edgeShadows, setEdgeShadows] =
@@ -6358,17 +6384,7 @@ export default function ResultsTab({
           </div>
         ) : null}
         <div className="border-b border-border px-4 pb-0 pt-4">
-          <ReportViewBar
-            campaignId={campaign.id}
-            trailing={
-              filters.segments.length > 0 ? (
-                <ResultsGroupByControl
-                  value={resultsGroupBy}
-                  onChange={setResultsGroupBy}
-                />
-              ) : undefined
-            }
-          />
+          <ReportViewBar campaignId={campaign.id} />
         </div>
         {resultsTable && metricName === selectedMetric ? (
           resultsTable
@@ -6535,7 +6551,18 @@ export default function ResultsTab({
           ) : isAllMetrics ? (
             <>
               {pageHeader}
-              <ResultsFilterPanel campaignId={campaign.id} />
+              <ResultsFilterPanel
+                campaignId={campaign.id}
+                right={
+                  filters.segments.length > 0 &&
+                  filters.dimensions.length === 0 ? (
+                    <ResultsGroupByControl
+                      value={resultsGroupBy}
+                      onChange={setResultsGroupBy}
+                    />
+                  ) : undefined
+                }
+              />
               <AllMetricsView
                 campaign={campaign}
                 scrollRootRef={metricsScrollRef}
@@ -6552,6 +6579,15 @@ export default function ResultsTab({
                 campaignId={campaign.id}
                 compact={featureFlagReport}
                 campaignOverride={featureFlagReport ? campaign : undefined}
+                right={
+                  filters.segments.length > 0 &&
+                  filters.dimensions.length === 0 ? (
+                    <ResultsGroupByControl
+                      value={resultsGroupBy}
+                      onChange={setResultsGroupBy}
+                    />
+                  ) : undefined
+                }
               />
               <div className="space-y-4">
                 <MetricHeader

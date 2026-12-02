@@ -1,25 +1,35 @@
 // Data360 → Attributes — table layout (search + filters); action icon opens detail sheet.
 // No views/overview/column config. Create stays on the shell TopBar.
+// Change: hide API Name / Data Type columns + Data Type filter (not in live Attributes UI).
+// Change: group rows by Standard / My Attribute instead of repeating Type on every row.
+// Change: sticky table header + sticky type section headers (Standard → My Attribute on scroll).
+// Change: Type + Created by filters always visible (no Add filter menu).
+// Change: drop actions column; attribute name opens the detail sheet.
+// Reuses existing Attribute dummy data; fields remain on the model for the API tab.
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import {
   ChevronDown,
   ListFilter,
-  PanelRight,
-  Plus,
+  // @undo PanelRight was the per-row actions column control.
+  // PanelRight,
+  // @undo Plus / X were for Add filter + removable chips.
+  // Plus,
   Search,
-  X,
+  // X,
 } from "@/components/icons/protoLucide";
 import * as Popover from "@radix-ui/react-popover";
 import * as CheckboxPrimitive from "@radix-ui/react-checkbox";
 import { Check } from "@/components/icons/protoLucide";
-import { Badge } from "@/components/ui/badge";
+// @undo Badge was used for per-row Type; type is now a section header.
+// import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   ATTRIBUTES,
   type Attribute,
-  type AttributeDataType,
+  // @undo Data Type filter/column not in live Attributes UI.
+  // type AttributeDataType,
   type AttributeKind,
 } from "@/data/attributes";
 import AttributeDetailSheet from "./AttributeDetailSheet";
@@ -45,33 +55,31 @@ function formatDate(iso: string) {
   return `${String(d.getUTCDate()).padStart(2, "0")} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
-type FilterKey = "kind" | "dataType" | "createdBy";
+const ATTRIBUTE_KIND_ORDER: AttributeKind[] = ["Standard", "My Attribute"];
+
+type FilterKey = "kind" | "createdBy";
+// @undo "dataType" filter removed — not shown in live Attributes UI.
 
 const FILTER_LABELS: Record<FilterKey, string> = {
   kind: "Type",
-  dataType: "Data Type",
+  // dataType: "Data Type",
   createdBy: "Created by",
 };
-
-const DASHED_BUTTON =
-  "h-auto gap-1.5 border-dashed border-input px-2.5 py-1.5 text-sm text-foreground shadow-none hover:border-foreground hover:bg-transparent [&_svg]:size-3.5";
 
 function MultiFilterChip({
   label,
   options,
   selected,
   onChange,
-  onRemove,
 }: {
   label: string;
   options: string[];
   selected: string[];
   onChange: (next: string[]) => void;
-  onRemove: () => void;
 }) {
   const summary =
     selected.length === 0
-      ? "…"
+      ? "All"
       : selected.length === 1
         ? selected[0]
         : `${selected[0]}, ${selected.length - 1} more…`;
@@ -86,24 +94,17 @@ function MultiFilterChip({
 
   return (
     <Popover.Root>
-      <div className="inline-flex items-center gap-1 rounded-md border border-input bg-background px-2.5 py-1.5 text-sm">
-        <Popover.Trigger asChild>
-          <button type="button" className="inline-flex items-center gap-1.5 outline-none">
-            <span className="font-medium">{label}</span>
-            <span className="text-muted-foreground">is</span>
-            <span className="max-w-[160px] truncate">{summary}</span>
-            <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
-          </button>
-        </Popover.Trigger>
+      <Popover.Trigger asChild>
         <button
           type="button"
-          aria-label={`Remove ${label} filter`}
-          onClick={onRemove}
-          className="rounded-sm text-muted-foreground hover:text-foreground"
+          className="inline-flex items-center gap-1.5 rounded-md border border-input bg-background px-2.5 py-1.5 text-sm outline-none transition-colors hover:bg-muted/40"
         >
-          <X className="h-3.5 w-3.5" />
+          <span className="font-medium">{label}</span>
+          <span className="text-muted-foreground">is</span>
+          <span className="max-w-[160px] truncate">{summary}</span>
+          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
         </button>
-      </div>
+      </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
           align="start"
@@ -132,6 +133,17 @@ function MultiFilterChip({
               );
             })}
           </div>
+          {selected.length > 0 && (
+            <div className="mt-1 border-t border-border pt-1">
+              <button
+                type="button"
+                onClick={() => onChange([])}
+                className="w-full rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                Clear
+              </button>
+            </div>
+          )}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
@@ -150,12 +162,11 @@ export default function AttributesPage() {
     () => [...new Set(ATTRIBUTES.map((a) => a.createdBy))].sort(),
     []
   );
-  const kinds: AttributeKind[] = ["Standard", "My Attribute"];
-  const dataTypes: AttributeDataType[] = ["Text", "Number", "Boolean", "Date"];
+  // @undo const dataTypes: AttributeDataType[] = ["Text", "Number", "Boolean", "Date"];
 
   const filterOptions: Record<FilterKey, string[]> = {
-    kind: kinds,
-    dataType: dataTypes,
+    kind: ATTRIBUTE_KIND_ORDER,
+    // dataType: dataTypes,
     createdBy: creators,
   };
 
@@ -163,7 +174,7 @@ export default function AttributesPage() {
     const q = search.trim().toLowerCase();
     return ATTRIBUTES.filter((a) => {
       if (q) {
-        const hay = `${a.name} ${a.apiName} ${a.description}`.toLowerCase();
+        const hay = `${a.name} ${a.description}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       for (const [key, values] of Object.entries(activeFilters) as [
@@ -172,29 +183,35 @@ export default function AttributesPage() {
       ][]) {
         if (!values || values.length === 0) continue;
         if (key === "kind" && !values.includes(a.kind)) return false;
-        if (key === "dataType" && !values.includes(a.dataType)) return false;
+        // if (key === "dataType" && !values.includes(a.dataType)) return false;
         if (key === "createdBy" && !values.includes(a.createdBy)) return false;
       }
       return true;
     });
   }, [search, activeFilters]);
 
+  /** Section headers instead of a Type cell on every row (matches live Standard / custom grouping). */
+  const groupedRows = useMemo(() => {
+    return ATTRIBUTE_KIND_ORDER.map((kind) => ({
+      kind,
+      items: rows.filter((a) => a.kind === kind),
+    })).filter((g) => g.items.length > 0);
+  }, [rows]);
+
+  const colCount = 4;
+  /** Matches thead row height (py-3 + text-xs + border) so type headers sit under it. */
+  const stickyTypeTopClass = "top-10";
+
   const openDetail = (attr: Attribute) => {
     setSelected(attr);
     setSheetOpen(true);
   };
 
-  const addFilter = (key: FilterKey) => {
-    if (activeFilters[key]) return;
-    setActiveFilters((prev) => ({ ...prev, [key]: [] }));
-  };
-
-  const clearAll = () => setActiveFilters({});
-
-  const activeKeys = Object.keys(activeFilters) as FilterKey[];
-  const availableKeys = (Object.keys(FILTER_LABELS) as FilterKey[]).filter(
-    (k) => !activeFilters[k]
+  const alwaysOnFilters = (Object.keys(FILTER_LABELS) as FilterKey[]);
+  const hasActiveFilterValues = alwaysOnFilters.some(
+    (key) => (activeFilters[key]?.length ?? 0) > 0
   );
+  const clearAll = () => setActiveFilters({});
 
   return (
     <>
@@ -211,7 +228,7 @@ export default function AttributesPage() {
             />
           </div>
 
-          {activeKeys.map((key) => (
+          {alwaysOnFilters.map((key) => (
             <MultiFilterChip
               key={key}
               label={FILTER_LABELS[key]}
@@ -220,51 +237,10 @@ export default function AttributesPage() {
               onChange={(next) =>
                 setActiveFilters((prev) => ({ ...prev, [key]: next }))
               }
-              onRemove={() =>
-                setActiveFilters((prev) => {
-                  const { [key]: _, ...rest } = prev;
-                  return rest;
-                })
-              }
             />
           ))}
 
-          {availableKeys.length > 0 && (
-            <Popover.Root>
-              <Popover.Trigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className={DASHED_BUTTON}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add filter
-                </Button>
-              </Popover.Trigger>
-              <Popover.Portal>
-                <Popover.Content
-                  align="start"
-                  sideOffset={4}
-                  className="z-50 min-w-[180px] rounded-md border border-border bg-popover p-1.5 text-sm shadow-lg"
-                >
-                  {availableKeys.map((key) => (
-                    <Popover.Close asChild key={key}>
-                      <button
-                        type="button"
-                        onClick={() => addFilter(key)}
-                        className="block w-full rounded-sm px-3 py-1.5 text-left hover:bg-accent"
-                      >
-                        {FILTER_LABELS[key]}
-                      </button>
-                    </Popover.Close>
-                  ))}
-                </Popover.Content>
-              </Popover.Portal>
-            </Popover.Root>
-          )}
-
-          {activeKeys.length > 0 && (
+          {hasActiveFilterValues && (
             <Button
               type="button"
               variant="ghost"
@@ -283,86 +259,108 @@ export default function AttributesPage() {
         </div>
 
         <div className="overflow-hidden rounded-lg border border-border bg-background">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] border-collapse text-sm">
+          {/* Vertical scroll lives here so sticky thead / type rows can pin. */}
+          <div className="max-h-[min(70vh,calc(100dvh-14rem))] overflow-auto">
+            <table className="w-full min-w-[720px] border-collapse text-sm">
               <thead>
-                <tr className="border-b border-border bg-listing-header text-left text-xs font-medium text-listing-header-foreground">
-                  <th className="px-4 py-3">Name</th>
-                  <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3">API Name</th>
-                  <th className="px-4 py-3">Data Type</th>
-                  <th className="px-4 py-3">Description</th>
-                  <th className="px-4 py-3">Created by</th>
-                  <th className="px-4 py-3">Created on</th>
-                  <th className="w-14 px-4 py-3">
-                    <span className="sr-only">Actions</span>
-                  </th>
+                <tr className="text-left text-xs font-medium text-listing-header-foreground">
+                  {(
+                    [
+                      { key: "name", label: "Name", className: "px-4 py-3" },
+                      {
+                        key: "description",
+                        label: "Description",
+                        className: "px-4 py-3",
+                      },
+                      {
+                        key: "createdBy",
+                        label: "Created by",
+                        className: "px-4 py-3",
+                      },
+                      {
+                        key: "createdOn",
+                        label: "Created on",
+                        className: "px-4 py-3",
+                      },
+                      // @undo Actions column removed — name opens the detail sheet.
+                      // { key: "actions", label: "Actions", className: "w-14 px-4 py-3", srOnly: true },
+                    ] as const
+                  ).map((col) => (
+                    <th
+                      key={col.key}
+                      className={cn(
+                        "sticky top-0 z-30 border-b border-border bg-listing-header",
+                        col.className
+                      )}
+                    >
+                      {col.label}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {rows.map((attr) => (
-                  <tr
-                    key={attr.id}
-                    className="border-b border-border last:border-b-0 hover:bg-muted/40"
-                  >
-                    <td className="max-w-[220px] px-4 py-3 align-middle">
-                      <span className="block truncate font-medium text-foreground">
-                        {attr.name}
-                      </span>
-                      {attr.displayName && (
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {attr.displayName}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 align-middle">
-                      <Badge variant="secondary" className="font-medium">
-                        {attr.kind}
-                      </Badge>
-                    </td>
-                    <td className="max-w-[160px] px-4 py-3 align-middle">
-                      <span className="block truncate font-mono text-xs text-muted-foreground">
-                        {attr.apiName}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 align-middle text-foreground">
-                      {attr.dataType}
-                    </td>
-                    <td className="max-w-[280px] px-4 py-3 align-middle">
-                      <span
+                {groupedRows.map((group) => (
+                  <Fragment key={group.kind}>
+                    <tr>
+                      <td
+                        colSpan={colCount}
                         className={cn(
-                          "block truncate text-muted-foreground",
-                          !attr.description && "italic"
+                          "sticky z-20 border-b border-border bg-muted px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground shadow-[0_1px_0_0_var(--border)]",
+                          stickyTypeTopClass
                         )}
-                        title={attr.description || undefined}
                       >
-                        {attr.description || "–"}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 align-middle text-foreground">
-                      {attr.createdBy}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 align-middle text-foreground">
-                      {formatDate(attr.createdOn)}
-                    </td>
-                    <td className="px-4 py-3 align-middle">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        aria-label={`Open details for ${attr.name}`}
-                        onClick={() => openDetail(attr)}
+                        {group.kind}{" "}
+                        <span className="font-normal tabular-nums">
+                          ({group.items.length})
+                        </span>
+                      </td>
+                    </tr>
+                    {group.items.map((attr) => (
+                      <tr
+                        key={attr.id}
+                        className="border-b border-border last:border-b-0 hover:bg-muted/40"
                       >
-                        <PanelRight className="size-4" />
-                      </Button>
-                    </td>
-                  </tr>
+                        <td className="max-w-[220px] px-4 py-3 align-middle">
+                          <button
+                            type="button"
+                            onClick={() => openDetail(attr)}
+                            className="block max-w-full truncate text-left font-medium text-foreground underline-offset-2 hover:underline"
+                          >
+                            {attr.name}
+                          </button>
+                          {attr.displayName && (
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {attr.displayName}
+                            </span>
+                          )}
+                        </td>
+                        {/* @undo Type badge removed — see section header above. */}
+                        <td className="max-w-[280px] px-4 py-3 align-middle">
+                          <span
+                            className={cn(
+                              "block truncate text-muted-foreground",
+                              !attr.description && "italic"
+                            )}
+                            title={attr.description || undefined}
+                          >
+                            {attr.description || "–"}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 align-middle text-foreground">
+                          {attr.createdBy}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 align-middle text-foreground">
+                          {formatDate(attr.createdOn)}
+                        </td>
+                        {/* @undo Actions column removed — name opens the detail sheet. */}
+                      </tr>
+                    ))}
+                  </Fragment>
                 ))}
                 {rows.length === 0 && (
                   <tr>
                     <td
-                      colSpan={8}
+                      colSpan={colCount}
                       className="px-4 py-16 text-center text-sm text-muted-foreground"
                     >
                       No attributes match your search or filters.

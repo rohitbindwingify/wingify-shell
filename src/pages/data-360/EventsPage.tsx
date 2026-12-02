@@ -1,19 +1,24 @@
-// Data360 → Events — table layout (search + filters); action icon opens detail sheet.
+// Data360 → Events — table layout (search + filters); name opens detail sheet.
 // No views/overview/column config. Create stays on the shell TopBar (direct button).
+// Change: mirror Attributes UX — always-on filters, type section headers (sticky),
+// no per-row Type / API Name / actions column; name opens the sheet.
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import {
   Check,
   ChevronDown,
   ListFilter,
-  PanelRight,
-  Plus,
+  // @undo PanelRight was the per-row actions column control.
+  // PanelRight,
+  // @undo Plus / X were for Add filter + removable chips.
+  // Plus,
   Search,
-  X,
+  // X,
 } from "@/components/icons/protoLucide";
 import * as Popover from "@radix-ui/react-popover";
 import * as CheckboxPrimitive from "@radix-ui/react-checkbox";
-import { Badge } from "@/components/ui/badge";
+// @undo Badge was used for per-row Type; type is now a section header.
+// import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EVENTS, type DataEvent, type EventKind } from "@/data/events";
@@ -40,6 +45,12 @@ function formatDate(iso: string) {
   return `${String(d.getUTCDate()).padStart(2, "0")} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
+const EVENT_KIND_ORDER: EventKind[] = [
+  "Standard",
+  "My Event",
+  "Computed Event",
+];
+
 type FilterKey = "kind" | "computed" | "createdBy";
 
 const FILTER_LABELS: Record<FilterKey, string> = {
@@ -50,25 +61,20 @@ const FILTER_LABELS: Record<FilterKey, string> = {
 
 const COMPUTED_OPTIONS = ["Computed", "Not computed"] as const;
 
-const DASHED_BUTTON =
-  "h-auto gap-1.5 border-dashed border-input px-2.5 py-1.5 text-sm text-foreground shadow-none hover:border-foreground hover:bg-transparent [&_svg]:size-3.5";
-
 function MultiFilterChip({
   label,
   options,
   selected,
   onChange,
-  onRemove,
 }: {
   label: string;
   options: string[];
   selected: string[];
   onChange: (next: string[]) => void;
-  onRemove: () => void;
 }) {
   const summary =
     selected.length === 0
-      ? "…"
+      ? "All"
       : selected.length === 1
         ? selected[0]
         : `${selected[0]}, ${selected.length - 1} more…`;
@@ -83,24 +89,17 @@ function MultiFilterChip({
 
   return (
     <Popover.Root>
-      <div className="inline-flex items-center gap-1 rounded-md border border-input bg-background px-2.5 py-1.5 text-sm">
-        <Popover.Trigger asChild>
-          <button type="button" className="inline-flex items-center gap-1.5 outline-none">
-            <span className="font-medium">{label}</span>
-            <span className="text-muted-foreground">is</span>
-            <span className="max-w-[160px] truncate">{summary}</span>
-            <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
-          </button>
-        </Popover.Trigger>
+      <Popover.Trigger asChild>
         <button
           type="button"
-          aria-label={`Remove ${label} filter`}
-          onClick={onRemove}
-          className="rounded-sm text-muted-foreground hover:text-foreground"
+          className="inline-flex items-center gap-1.5 rounded-md border border-input bg-background px-2.5 py-1.5 text-sm outline-none transition-colors hover:bg-muted/40"
         >
-          <X className="h-3.5 w-3.5" />
+          <span className="font-medium">{label}</span>
+          <span className="text-muted-foreground">is</span>
+          <span className="max-w-[160px] truncate">{summary}</span>
+          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
         </button>
-      </div>
+      </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
           align="start"
@@ -129,6 +128,17 @@ function MultiFilterChip({
               );
             })}
           </div>
+          {selected.length > 0 && (
+            <div className="mt-1 border-t border-border pt-1">
+              <button
+                type="button"
+                onClick={() => onChange([])}
+                className="w-full rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                Clear
+              </button>
+            </div>
+          )}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
@@ -147,10 +157,9 @@ export default function EventsPage() {
     () => [...new Set(EVENTS.map((e) => e.createdBy))].sort(),
     []
   );
-  const kinds: EventKind[] = ["Standard", "My Event", "Computed Event"];
 
   const filterOptions: Record<FilterKey, string[]> = {
-    kind: kinds,
+    kind: EVENT_KIND_ORDER,
     computed: [...COMPUTED_OPTIONS],
     createdBy: creators,
   };
@@ -159,7 +168,7 @@ export default function EventsPage() {
     const q = search.trim().toLowerCase();
     return EVENTS.filter((e) => {
       if (q) {
-        const hay = `${e.name} ${e.apiName} ${e.description}`.toLowerCase();
+        const hay = `${e.name} ${e.description}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       for (const [key, values] of Object.entries(activeFilters) as [
@@ -181,22 +190,27 @@ export default function EventsPage() {
     });
   }, [search, activeFilters]);
 
+  const groupedRows = useMemo(() => {
+    return EVENT_KIND_ORDER.map((kind) => ({
+      kind,
+      items: rows.filter((e) => e.kind === kind),
+    })).filter((g) => g.items.length > 0);
+  }, [rows]);
+
+  const colCount = 4;
+  /** Matches thead row height so type headers sit under it. */
+  const stickyTypeTopClass = "top-10";
+
   const openDetail = (event: DataEvent) => {
     setSelected(event);
     setSheetOpen(true);
   };
 
-  const addFilter = (key: FilterKey) => {
-    if (activeFilters[key]) return;
-    setActiveFilters((prev) => ({ ...prev, [key]: [] }));
-  };
-
-  const clearAll = () => setActiveFilters({});
-
-  const activeKeys = Object.keys(activeFilters) as FilterKey[];
-  const availableKeys = (Object.keys(FILTER_LABELS) as FilterKey[]).filter(
-    (k) => !activeFilters[k]
+  const alwaysOnFilters = Object.keys(FILTER_LABELS) as FilterKey[];
+  const hasActiveFilterValues = alwaysOnFilters.some(
+    (key) => (activeFilters[key]?.length ?? 0) > 0
   );
+  const clearAll = () => setActiveFilters({});
 
   return (
     <>
@@ -213,7 +227,7 @@ export default function EventsPage() {
             />
           </div>
 
-          {activeKeys.map((key) => (
+          {alwaysOnFilters.map((key) => (
             <MultiFilterChip
               key={key}
               label={FILTER_LABELS[key]}
@@ -222,51 +236,10 @@ export default function EventsPage() {
               onChange={(next) =>
                 setActiveFilters((prev) => ({ ...prev, [key]: next }))
               }
-              onRemove={() =>
-                setActiveFilters((prev) => {
-                  const { [key]: _, ...rest } = prev;
-                  return rest;
-                })
-              }
             />
           ))}
 
-          {availableKeys.length > 0 && (
-            <Popover.Root>
-              <Popover.Trigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className={DASHED_BUTTON}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add filter
-                </Button>
-              </Popover.Trigger>
-              <Popover.Portal>
-                <Popover.Content
-                  align="start"
-                  sideOffset={4}
-                  className="z-50 min-w-[180px] rounded-md border border-border bg-popover p-1.5 text-sm shadow-lg"
-                >
-                  {availableKeys.map((key) => (
-                    <Popover.Close asChild key={key}>
-                      <button
-                        type="button"
-                        onClick={() => addFilter(key)}
-                        className="block w-full rounded-sm px-3 py-1.5 text-left hover:bg-accent"
-                      >
-                        {FILTER_LABELS[key]}
-                      </button>
-                    </Popover.Close>
-                  ))}
-                </Popover.Content>
-              </Popover.Portal>
-            </Popover.Root>
-          )}
-
-          {activeKeys.length > 0 && (
+          {hasActiveFilterValues && (
             <Button
               type="button"
               variant="ghost"
@@ -285,77 +258,98 @@ export default function EventsPage() {
         </div>
 
         <div className="overflow-hidden rounded-lg border border-border bg-background">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] border-collapse text-sm">
+          <div className="max-h-[min(70vh,calc(100dvh-14rem))] overflow-auto">
+            <table className="w-full min-w-[720px] border-collapse text-sm">
               <thead>
-                <tr className="border-b border-border bg-listing-header text-left text-xs font-medium text-listing-header-foreground">
-                  <th className="px-4 py-3">Name</th>
-                  <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3">API Name</th>
-                  <th className="px-4 py-3">Description</th>
-                  <th className="px-4 py-3">Created by</th>
-                  <th className="px-4 py-3">Created on</th>
-                  <th className="w-14 px-4 py-3">
-                    <span className="sr-only">Actions</span>
-                  </th>
+                <tr className="text-left text-xs font-medium text-listing-header-foreground">
+                  {(
+                    [
+                      { key: "name", label: "Name", className: "px-4 py-3" },
+                      {
+                        key: "description",
+                        label: "Description",
+                        className: "px-4 py-3",
+                      },
+                      {
+                        key: "createdBy",
+                        label: "Created by",
+                        className: "px-4 py-3",
+                      },
+                      {
+                        key: "createdOn",
+                        label: "Created on",
+                        className: "px-4 py-3",
+                      },
+                    ] as const
+                  ).map((col) => (
+                    <th
+                      key={col.key}
+                      className={cn(
+                        "sticky top-0 z-30 border-b border-border bg-listing-header",
+                        col.className
+                      )}
+                    >
+                      {col.label}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {rows.map((event) => (
-                  <tr
-                    key={event.id}
-                    className="border-b border-border last:border-b-0 hover:bg-muted/40"
-                  >
-                    <td className="max-w-[240px] px-4 py-3 align-middle">
-                      <span className="block truncate font-medium text-foreground">
-                        {event.name}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 align-middle">
-                      <Badge variant="secondary" className="font-medium">
-                        {event.kind}
-                      </Badge>
-                    </td>
-                    <td className="max-w-[160px] px-4 py-3 align-middle">
-                      <span className="block truncate font-mono text-xs text-muted-foreground">
-                        {event.apiName}
-                      </span>
-                    </td>
-                    <td className="max-w-[280px] px-4 py-3 align-middle">
-                      <span
+                {groupedRows.map((group) => (
+                  <Fragment key={group.kind}>
+                    <tr>
+                      <td
+                        colSpan={colCount}
                         className={cn(
-                          "block truncate text-muted-foreground",
-                          !event.description && "italic"
+                          "sticky z-20 border-b border-border bg-muted px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground shadow-[0_1px_0_0_var(--border)]",
+                          stickyTypeTopClass
                         )}
-                        title={event.description || undefined}
                       >
-                        {event.description || "–"}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 align-middle text-foreground">
-                      {event.createdBy}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 align-middle text-foreground">
-                      {formatDate(event.createdOn)}
-                    </td>
-                    <td className="px-4 py-3 align-middle">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        aria-label={`Open details for ${event.name}`}
-                        onClick={() => openDetail(event)}
+                        {group.kind}{" "}
+                        <span className="font-normal tabular-nums">
+                          ({group.items.length})
+                        </span>
+                      </td>
+                    </tr>
+                    {group.items.map((event) => (
+                      <tr
+                        key={event.id}
+                        className="border-b border-border last:border-b-0 hover:bg-muted/40"
                       >
-                        <PanelRight className="size-4" />
-                      </Button>
-                    </td>
-                  </tr>
+                        <td className="max-w-[240px] px-4 py-3 align-middle">
+                          <button
+                            type="button"
+                            onClick={() => openDetail(event)}
+                            className="block max-w-full truncate text-left font-medium text-foreground underline-offset-2 hover:underline"
+                          >
+                            {event.name}
+                          </button>
+                        </td>
+                        <td className="max-w-[280px] px-4 py-3 align-middle">
+                          <span
+                            className={cn(
+                              "block truncate text-muted-foreground",
+                              !event.description && "italic"
+                            )}
+                            title={event.description || undefined}
+                          >
+                            {event.description || "–"}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 align-middle text-foreground">
+                          {event.createdBy}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 align-middle text-foreground">
+                          {formatDate(event.createdOn)}
+                        </td>
+                      </tr>
+                    ))}
+                  </Fragment>
                 ))}
                 {rows.length === 0 && (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={colCount}
                       className="px-4 py-16 text-center text-sm text-muted-foreground"
                     >
                       No events match your search or filters.

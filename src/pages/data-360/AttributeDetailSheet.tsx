@@ -1,4 +1,5 @@
 // Right sheet for an attribute — Metadata / API / Sample Values (+ Store Data Config for custom).
+// Change: Metadata matches live product (Name, Description, Created by/on) — no API Name / Data Type rows.
 
 import { useMemo, useState } from "react";
 import { Check, Copy, EllipsisVertical, RefreshCw } from "@/components/icons/protoLucide";
@@ -216,8 +217,10 @@ export default function AttributeDetailSheet({
                   </p>
                   <dl className="mt-3">
                     <MetaRow label="Name" value={attribute.name} />
+                    {/* @undo Not shown in live Data Platform Attributes Metadata.
                     <MetaRow label="API Name" value={attribute.apiName} />
                     <MetaRow label="Data Type" value={attribute.dataType} />
+                    */}
                     <MetaRow
                       label="Description"
                       value={attribute.description || "–"}

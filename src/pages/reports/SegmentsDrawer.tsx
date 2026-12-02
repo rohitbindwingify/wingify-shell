@@ -1,3 +1,8 @@
+/*
+ * Change summary: Segments picker can be disabled while dimensions are applied,
+ * so segment comparison and dimensions stay mutually exclusive. Reuses the
+ * existing trigger button.
+ */
 import {
   Fragment,
   useEffect,
@@ -10,7 +15,6 @@ import {
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {
   ChevronDown,
-  Compass,
   Copy,
   Maximize2,
   Minimize2,
@@ -198,6 +202,7 @@ function SegmentRow({
   checked,
   focused,
   unsaved,
+  hoverSwitchesPane,
   onToggle,
   onFocus,
   onSave,
@@ -209,6 +214,8 @@ function SegmentRow({
   checked: boolean;
   focused: boolean;
   unsaved?: boolean;
+  /** When false (editing an unsaved custom), only click switches the right pane. */
+  hoverSwitchesPane: boolean;
   onToggle: () => void;
   onFocus: () => void;
   onSave?: () => void;
@@ -220,7 +227,7 @@ function SegmentRow({
 
   return (
     <div
-      onMouseEnter={onFocus}
+      onMouseEnter={hoverSwitchesPane ? onFocus : undefined}
       className={cn(
         "flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-2 transition-colors",
         focused ? "bg-muted/70" : "hover:bg-muted/50"
@@ -229,16 +236,16 @@ function SegmentRow({
       <Checkbox
         id={`segment-${segment.name}`}
         checked={checked}
-        onCheckedChange={() => onToggle()}
+        onCheckedChange={() => {
+          onFocus();
+          onToggle();
+        }}
         onFocus={onFocus}
         className="size-4 shrink-0"
       />
       <button
         type="button"
-        onClick={() => {
-          onFocus();
-          onToggle();
-        }}
+        onClick={onFocus}
         title={segment.name}
         className={cn(
           "min-w-0 max-w-[18ch] flex-1 truncate text-left text-sm",
@@ -662,7 +669,7 @@ function useSegmentsState(value: string[]) {
   const addCustom = () => {
     const name = nextCustomName();
     setUnsavedCustoms((prev) => ({ ...prev, [name]: [newBlock()] }));
-    setDraft((prev) => (prev.includes(name) ? prev : [...prev, name]));
+    // Do not auto-check for comparison — user opts in via the checkbox.
     setFocused(name);
     setCategory("mine");
     setNameError(null);
@@ -1172,6 +1179,7 @@ function SegmentsPickerPanel({
                           checked={draft.includes(segment.name)}
                           focused={focused === segment.name}
                           unsaved={unsaved}
+                          hoverSwitchesPane={!focusedUnsaved}
                           onToggle={() => toggle(segment.name)}
                           onFocus={() => {
                             setFocused(segment.name);
@@ -1248,14 +1256,59 @@ function SegmentsPickerPanel({
         </div>
       </div>
 
-      {/* Commit rename when leaving the builder name field via blur is handled
-          on Save; also commit when Apply if needed — blur on name input: */}
+      {/* Selected for comparison — always visible above Apply so users can
+          review (and remove) before committing. Shared by mini + drawer. */}
+      <div className="shrink-0 border-t border-border px-4 py-3">
+        <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+          <span className="pt-1 text-xs font-medium text-muted-foreground">
+            Selected for comparison
+          </span>
+          {draft.length === 0 ? (
+            <p className="pt-1 text-sm text-muted-foreground">
+              None yet — check segments above to include them.
+            </p>
+          ) : (
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+              {draft.map((name) => (
+                <span
+                  key={name}
+                  className="inline-flex h-7 max-w-full items-center gap-1 rounded-md border border-border bg-background pl-2.5 pr-1 text-sm text-foreground"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFocused(name);
+                      setNameError(null);
+                    }}
+                    title={name}
+                    className="min-w-0 max-w-[160px] truncate text-left"
+                  >
+                    {name}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((prev) => prev.filter((n) => n !== name))
+                    }
+                    aria-label={`Remove ${name}`}
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* Footer */}
       <div className="flex h-14 shrink-0 items-center justify-end gap-3 border-t border-border px-4">
         <Button
           variant="ghost"
           onClick={() => setDraft([])}
           className="text-foreground"
+          disabled={draft.length === 0}
         >
           Clear
         </Button>
@@ -1388,6 +1441,8 @@ export function SegmentsSelector({
   onChange,
   plain,
   stacked,
+  disabled = false,
+  disabledReason,
 }: {
   value: string[];
   onChange: (next: string[]) => void;
@@ -1395,6 +1450,9 @@ export function SegmentsSelector({
   plain?: boolean;
   /** Two-line report filter segment (value + “Visitor Segments”). */
   stacked?: boolean;
+  /** Blocks opening the picker. Applied chips can still be removed elsewhere. */
+  disabled?: boolean;
+  disabledReason?: string;
 }) {
   const [mode, setMode] = useState<"closed" | "mini" | "drawer">("closed");
   const modeRef = useRef(mode);
@@ -1404,14 +1462,13 @@ export function SegmentsSelector({
   const skipCloseRef = useRef(false);
   const seg = useSegmentsState(value);
 
+  // Chip always shows count when anything is selected (matches filter-bar mock).
   const summary =
     value.length === 0
       ? stacked
         ? "All Visitors"
         : "Segments"
-      : value.length === 1
-        ? value[0]
-        : `Segments(${value.length})`;
+      : `Segments(${value.length})`;
 
   const apply = () => {
     onChange(seg.draft);
@@ -1448,13 +1505,19 @@ export function SegmentsSelector({
       <Popover
         open={mode === "mini"}
         onOpenChange={(next) => {
+          if (disabled) return;
           if (next) openMini();
           else dismiss();
         }}
       >
+        <span
+          title={disabled ? disabledReason : undefined}
+          className={cn("inline-flex", disabled && "cursor-not-allowed", stacked && "h-full min-w-0 w-full")}
+        >
         <PopoverTrigger asChild>
           <button
             type="button"
+            disabled={disabled}
             className={cn(
               stacked
                 ? "flex h-full min-w-0 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40 data-[state=open]:bg-muted/50"
@@ -1467,7 +1530,9 @@ export function SegmentsSelector({
                 value.length > 0 &&
                 (plain
                   ? "text-foreground"
-                  : "border-foreground/30 bg-accent/40 text-foreground")
+                  : "border-foreground/30 bg-accent/40 text-foreground"),
+              disabled &&
+                "pointer-events-none cursor-not-allowed opacity-50 hover:bg-background"
             )}
           >
             {stacked ? (
@@ -1487,7 +1552,9 @@ export function SegmentsSelector({
               </>
             ) : (
               <>
-                {!plain && <Compass className="h-3.5 w-3.5" aria-hidden />}
+                {!plain && (
+                  <Users className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                )}
                 <span className={cn("truncate", plain ? "" : "max-w-[140px]")}>
                   {summary}
                 </span>
@@ -1498,6 +1565,7 @@ export function SegmentsSelector({
             )}
           </button>
         </PopoverTrigger>
+        </span>
         <PopoverContent
           align="start"
           sideOffset={6}

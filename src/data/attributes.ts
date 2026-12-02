@@ -1,4 +1,5 @@
 // Dummy visitor attributes for Data360 → Attributes (Standard + My Attribute / custom).
+// Change: +50 Standard and +50 My Attribute rows generated below for sticky-header / scroll testing.
 
 export type AttributeKind = "Standard" | "My Attribute";
 export type AttributeDataType = "Text" | "Number" | "Boolean" | "Date";
@@ -23,7 +24,7 @@ function iso(y: number, m: number, d: number) {
   return new Date(Date.UTC(y, m - 1, d)).toISOString();
 }
 
-export const ATTRIBUTES: Attribute[] = [
+const SEED_ATTRIBUTES: Attribute[] = [
   {
     id: "std-1",
     name: "Session Landing Page URL",
@@ -316,3 +317,186 @@ export const ATTRIBUTES: Attribute[] = [
     sampleValues: ["https://app.vwo.com/checkout/success"],
   },
 ];
+
+const DATA_TYPES: AttributeDataType[] = ["Text", "Number", "Boolean", "Date"];
+
+const CUSTOM_CREATORS = [
+  "Akshay Patel",
+  "Ankit Jain",
+  "Randeep",
+  "Divyanshu Kalra",
+  "Anita Shah",
+  "Vikas Gupta",
+  "Wingify Support",
+] as const;
+
+/** Extra Standard attributes (std-14 … std-63) for list scroll / sticky headers. */
+const EXTRA_STANDARD: Attribute[] = [
+  "Hour of the Day",
+  "Day of the Week",
+  "Traffic Source",
+  "UTM Source",
+  "UTM Medium",
+  "UTM Campaign",
+  "UTM Content",
+  "UTM Term",
+  "Referrer Domain",
+  "Landing Page Path",
+  "Exit Page URL",
+  "Pages Viewed in Session",
+  "Session Count",
+  "New vs Returning",
+  "Device Type",
+  "Screen Width",
+  "Screen Height",
+  "Viewport Width",
+  "Connection Type",
+  "Country",
+  "Region",
+  "City",
+  "DMA Code",
+  "IP Organization",
+  "Browser Name",
+  "Browser Engine",
+  "OS Name",
+  "Is Mobile",
+  "Is Tablet",
+  "Is Desktop",
+  "Touch Support",
+  "Cookie Enabled",
+  "Do Not Track",
+  "Ad Blocker Detected",
+  "JavaScript Enabled",
+  "Campaign ID Seen",
+  "Variation ID Seen",
+  "Goal Reached Count",
+  "Last Goal Name",
+  "Cart Value",
+  "Cart Item Count",
+  "Product Category Viewed",
+  "Search Query",
+  "Form Field Count",
+  "Scroll Depth Max",
+  "Rage Click Count",
+  "Dead Click Count",
+  "Error Click Count",
+  "Heatmap Page Key",
+  "Recording Eligible",
+].map((name, i) => {
+  const n = i + 14;
+  const dataType = DATA_TYPES[i % DATA_TYPES.length]!;
+  const apiName = name
+    .replace(/[^a-zA-Z0-9]+(.)/g, (_, c: string) => c.toUpperCase())
+    .replace(/[^a-zA-Z0-9]/g, "");
+  const camel = apiName.charAt(0).toLowerCase() + apiName.slice(1);
+  return {
+    id: `std-${n}`,
+    name,
+    apiName: camel || `standardAttr${n}`,
+    kind: "Standard" as const,
+    dataType,
+    description: `Use this standard attribute to segment visitors by ${name.toLowerCase()}.`,
+    createdBy: "Wingify",
+    createdOn: iso(2024, ((i % 12) + 1) as number, ((i % 27) + 1) as number),
+    sampleValues:
+      dataType === "Boolean"
+        ? ["true", "false"]
+        : dataType === "Number"
+          ? [String(i + 1), String((i + 1) * 3), String((i + 1) * 10)]
+          : dataType === "Date"
+            ? ["2024-01-15", "2025-06-01", "2026-03-20"]
+            : [`sample_${n}_a`, `sample_${n}_b`],
+  };
+});
+
+/** Extra My Attribute rows (custom-13 … custom-62) for list scroll / sticky headers. */
+const EXTRA_CUSTOM: Attribute[] = [
+  "plan_tier",
+  "subscription_status",
+  "trial_days_left",
+  "mrr_band",
+  "company_size",
+  "industry",
+  "lifecycle_stage",
+  "nps_score",
+  "csat_score",
+  "last_purchase_date",
+  "purchase_count",
+  "avg_order_value",
+  "preferred_channel",
+  "email_opt_in",
+  "sms_opt_in",
+  "push_opt_in",
+  "feature_flag_beta",
+  "onboarding_step",
+  "workspace_count",
+  "seat_count",
+  "integration_count",
+  "api_calls_30d",
+  "support_tickets_open",
+  "churn_risk",
+  "expansion_ready",
+  "persona",
+  "job_title",
+  "department",
+  "seniority",
+  "region_code",
+  "timezone",
+  "currency",
+  "language_pref",
+  "ab_cohort",
+  "experiment_bucket",
+  "referral_code",
+  "affiliate_id",
+  "partner_id",
+  "discount_eligible",
+  "loyalty_tier",
+  "points_balance",
+  "wishlist_count",
+  "cart_abandoned",
+  "checkout_started",
+  "payment_method",
+  "shipping_speed",
+  "fulfillment_region",
+  "inventory_alert",
+  "content_affinity",
+  "last_campaign_touch",
+].map((name, i) => {
+  const n = i + 13;
+  const dataType = DATA_TYPES[i % DATA_TYPES.length]!;
+  const creator = CUSTOM_CREATORS[i % CUSTOM_CREATORS.length]!;
+  const display =
+    name.includes("_")
+      ? name
+          .split("_")
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(" ")
+      : undefined;
+  return {
+    id: `custom-${n}`,
+    name,
+    apiName: name,
+    ...(display ? { displayName: display } : {}),
+    kind: "My Attribute" as const,
+    dataType,
+    description: `Custom attribute synced for ${display ?? name} targeting and reporting.`,
+    createdBy: creator,
+    createdOn: iso(2025, ((i % 12) + 1) as number, ((i % 27) + 1) as number),
+    sampleValues:
+      dataType === "Boolean"
+        ? ["true", "false"]
+        : dataType === "Number"
+          ? [String(i + 2), String((i + 2) * 5), String((i + 2) * 12)]
+          : dataType === "Date"
+            ? ["2025-02-01", "2025-09-15", "2026-01-10"]
+            : [`${name}_a`, `${name}_b`],
+    unmaskedList: [".*"],
+  };
+});
+
+export const ATTRIBUTES: Attribute[] = [
+  ...SEED_ATTRIBUTES,
+  ...EXTRA_STANDARD,
+  ...EXTRA_CUSTOM,
+];
+
