@@ -1,9 +1,6 @@
 .flag-environment-sidebar { width: 300px; }
 .flag-rule-main { font-size: 14px; }
 .flag-rule-workspace .flag-environment-heading > button { height: 32px; padding: 6px 12px; border-radius: 2px; font-weight: 400; }
-.flag-rule-tabs { height: 32px; border-radius: 4px; gap: 4px; background: var(--secondary); --appearance-tabs-list-background: var(--secondary); }
-.flag-rule-tabs [role="tab"] { height: 24px; padding: 2px 8px; border-radius: 2px; font-weight: 400; box-shadow: none; }
-.flag-rule-tabs [data-state="active"] { font-weight: 500; }
 .flag-rule-toolbar button { height: 28px; padding: 4px 6px; border-radius: 2px; font-weight: 400; }
 .flag-rule-card { border-radius: 2px !important; box-shadow: 0 1px 2px rgb(27 25 19 / 5%); }
 .flag-rule-card h3 { font-size: 14px; line-height: 20px; }
@@ -25,3 +22,58 @@
 .flag-rule-toolbar .flag-rule-split-button > button { border-radius: 0; }
 
 .flag-impact-panel, .flag-impact-panel:hover { background: transparent; border-color: var(--border-strong); color: var(--card-foreground); }
+
+.flag-rule-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition: grid-template-rows 220ms ease, opacity 180ms ease, visibility 0s 220ms;
+}
+.flag-rule-collapse[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.flag-rule-collapse-inner { min-height: 0; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .flag-rule-collapse { transition: none; }
+}
+
+.flag-section-transition { animation: flag-section-enter 180ms ease-out; }
+@keyframes flag-section-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flag-section-transition { animation: none; }
+}
+
+.flag-rule-tab-transition { animation: flag-section-enter 220ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .flag-rule-tab-transition { animation: none; }
+}
+
+.flag-rule-scroll {
+  scrollbar-color: var(--border-strong) var(--canvas);
+}
+.flag-rule-scroll::-webkit-scrollbar { width: 12px; }
+.flag-rule-scroll::-webkit-scrollbar-track,
+.flag-rule-scroll::-webkit-scrollbar-corner { background: var(--canvas); }
+.flag-rule-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border: 3px solid var(--canvas);
+  border-radius: 999px;
+}
+
+.flag-page-transition {
+  animation: flag-page-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes flag-page-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flag-page-transition { animation: none; }
+}

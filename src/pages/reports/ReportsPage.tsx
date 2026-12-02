@@ -4,6 +4,7 @@
  * @undo: render `{tab}` in the TabsTrigger again and remove TAB_LABELS.
  * Follow-up: Surveys metrics filter also lists report.secondaryMetrics.
  */
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import {
@@ -707,6 +708,7 @@ function ReportsChrome({
   tabsBarRef,
   tabsBarHeight,
   leadingControls,
+  reportHeader,
   emptyMessage,
   featureFlagReport = false,
   resultsTable,
@@ -714,6 +716,7 @@ function ReportsChrome({
   resultsTable?: ReactNode;
   featureFlagReport?: boolean;
   leadingControls?: ReactNode;
+  reportHeader?: ReactNode;
   emptyMessage?: string;
   activeTab: string;
   setActiveTab: (value: string) => void;
@@ -740,16 +743,16 @@ function ReportsChrome({
       >
         <div
           ref={tabsBarRef}
-          className={cn("z-40 flex shrink-0 justify-between gap-4 border-b border-border bg-background px-4", featureFlagReport ? "h-10 items-center" : "h-[52px] items-end")}
+          className={cn("z-40 shrink-0 gap-4 border-b border-border bg-background px-4", featureFlagReport ? "grid min-h-12 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center bg-canvas" : "flex h-[52px] items-end justify-between")}
         >
           <div className={cn("flex min-w-0 gap-4 overflow-x-auto", featureFlagReport ? "h-full items-center overflow-y-hidden" : "items-end")}>
           {leadingControls}
           <TabsList className={cn("gap-5 rounded-none bg-transparent p-0", featureFlagReport ? "h-full" : "h-auto")}>
-            {TABS.map((tab) => (
+            {TABS.filter((tab) => !featureFlagReport || (tab !== "Overview" && tab !== "Vitals")).map((tab) => (
               <TabsTrigger
                 key={tab}
                 value={tabValue(tab)}
-                className={cn("relative rounded-none border-0 bg-transparent px-1 text-sm font-medium text-muted-foreground shadow-none data-[state=active]:bg-transparent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:scale-x-0 after:bg-foreground after:transition-transform data-[state=active]:after:scale-x-100", featureFlagReport ? "h-full py-0" : "pb-3 pt-2")}
+                className={featureFlagReport ? "mb-0 px-2 py-1.5 font-normal data-[state=active]:font-medium" : cn("relative rounded-none border-0 bg-transparent px-1 text-sm font-medium text-muted-foreground shadow-none data-[state=active]:bg-transparent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:scale-x-0 after:bg-foreground after:transition-transform data-[state=active]:after:scale-x-100", featureFlagReport ? "h-full py-0" : "pb-3 pt-2")}
               >
                 {/* @undo {tab} */}
                 {TAB_LABELS[tab] ?? tab}
@@ -758,14 +761,14 @@ function ReportsChrome({
           </TabsList>
           </div>
 
-          <div className={cn("flex shrink-0 items-center gap-2", !featureFlagReport && "pb-2.5")}>
+          {featureFlagReport ? <div className="flex min-w-0 items-center justify-end gap-4">{reportHeader}<TooltipProvider><Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label="Refresh report" onClick={() => window.location.reload()}><img src="/feature-flags/report-layout/refresh.svg" alt="" /></Button></TooltipTrigger><TooltipContent>Last updated {overview.lastUpdated}</TooltipContent></Tooltip></TooltipProvider></div> : <div className={cn("flex shrink-0 items-center gap-2", !featureFlagReport && "pb-2.5")}>
             <span className="whitespace-nowrap text-sm text-muted-foreground">
               Last updated {overview.lastUpdated}
             </span>
             <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Refresh report">
               <RefreshCw className="h-4 w-4" />
             </Button>
-          </div>
+          </div>}
         </div>
 
         <div className="flex min-h-0 min-w-0 flex-1 items-stretch overflow-hidden">
@@ -774,6 +777,7 @@ function ReportsChrome({
               key={campaign.id}
               campaign={campaign}
               resultsTable={resultsTable}
+              featureFlagReport={featureFlagReport}
               onNavigateToVitals={() => setActiveTab("metrics")}
             />
           ) : (
@@ -1510,7 +1514,7 @@ export function LiveHitsComingSoon() {
   );
 }
 
-export default function ReportsPage({ campaignOverride, leadingControls, emptyMessage, featureFlagReport = false, resultsTable }: { campaignOverride?: Campaign; leadingControls?: ReactNode; emptyMessage?: string; featureFlagReport?: boolean; resultsTable?: ReactNode } = {}) {
+export default function ReportsPage({ campaignOverride, leadingControls, reportHeader, emptyMessage, featureFlagReport = false, resultsTable }: { campaignOverride?: Campaign; leadingControls?: ReactNode; reportHeader?: ReactNode; emptyMessage?: string; featureFlagReport?: boolean; resultsTable?: ReactNode } = {}) {
   const { entityId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const campaigns = useVisibleCampaigns();
@@ -1566,6 +1570,7 @@ export default function ReportsPage({ campaignOverride, leadingControls, emptyMe
         tabsBarRef={tabsBarRef}
         tabsBarHeight={tabsBarHeight}
         leadingControls={leadingControls}
+        reportHeader={reportHeader}
         emptyMessage={emptyMessage}
         featureFlagReport={featureFlagReport}
         resultsTable={resultsTable}

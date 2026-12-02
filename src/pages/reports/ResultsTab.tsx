@@ -10,6 +10,7 @@
  * Follow-up: Page Metrics header; Stat+Download by metric name; All metrics = Focus tables + graph toggle.
  * Follow-up: All metrics graphs use a sparkline “Performance over time” unfold under the table; primary open by default.
  */
+import FlagExperimentResults from '@/pages/feature-management/FlagExperimentResults';
 import {
   Fragment,
   forwardRef,
@@ -645,7 +646,9 @@ function dateRangeToStored(range: DateRange): ReportDateRange {
 function FilterBar({
   campaignId,
   right,
+  campaignOverride,
 }: {
+  campaignOverride?: Campaign;
   campaignId: string;
   right?: ReactNode;
 }) {
@@ -653,7 +656,7 @@ function FilterBar({
     useCampaignSharedFilters(campaignId);
   const updateSharedFilters = useReportViewsStore((s) => s.updateSharedFilters);
   const campaigns = useVisibleCampaigns();
-  const campaign = campaigns.find((c) => c.id === campaignId);
+  const campaign = campaignOverride ?? campaigns.find((c) => c.id === campaignId);
   const datePresets = useMemo(() => {
     if (!campaign) return getDateRangePresets();
     const range = campaignReportDateRange(campaign);
@@ -910,7 +913,11 @@ export function ResultsFilterPanel({
   right,
   appliedTrailing,
   embedded,
+  compact = false,
+  campaignOverride,
 }: {
+  campaignOverride?: Campaign;
+  compact?: boolean;
   campaignId: string;
   right?: ReactNode;
   /** Renders on the applied-segments row (e.g. Group by). */
@@ -921,11 +928,19 @@ export function ResultsFilterPanel({
   return (
     <div
       className={cn(
-        embedded ? "border-b border-border bg-background px-5 py-4" : "space-y-3"
+        embedded
+          ? "border-b border-border bg-background px-5 py-4"
+          : compact
+            ? "overflow-hidden rounded-lg border border-border bg-canvas p-4"
+            : "space-y-3"
       )}
     >
-      <SavedFilterBar campaignId={campaignId} embedded />
-      <FilterBar campaignId={campaignId} right={right} />
+      {!compact && <SavedFilterBar campaignId={campaignId} embedded />}
+      <FilterBar
+        campaignId={campaignId}
+        right={right}
+        campaignOverride={campaignOverride}
+      />
       <AppliedSegmentsRow
         campaignId={campaignId}
         trailing={appliedTrailing}
@@ -1899,14 +1914,18 @@ function MetricHeader({
   metric,
   isPrimary,
   badgeIndex,
+  compact = false,
 }: {
   campaign: Campaign;
   metric: string;
   isPrimary: boolean;
   badgeIndex: number;
+  compact?: boolean;
 }) {
-  const metricTitleClass =
-    "border-b border-dashed border-muted-foreground text-lg font-semibold leading-tight tracking-tight text-foreground";
+  const metricTitleClass = cn(
+    "border-b border-dashed border-muted-foreground font-semibold leading-tight text-foreground",
+    compact ? "text-base" : "text-lg tracking-tight"
+  );
 
   return (
     <div className="flex flex-nowrap items-center justify-between gap-4">
@@ -5192,12 +5211,14 @@ function GraphPanel({
   filters,
   defaultGraph,
   className,
+  compact = false,
 }: {
   campaign: Campaign;
   metricName: string;
   filters: ReportFilterContext;
   defaultGraph: ResultsGraphDefault;
   className?: string;
+  compact?: boolean;
 }) {
   const [graphTab, setGraphTab] = useState(() =>
     graphTabIndexFromDefault(defaultGraph)
@@ -5223,7 +5244,7 @@ function GraphPanel({
   const xLabels = ["Oct 25", "Nov 25", "Dec 25", "Jan 26"];
 
   return (
-    <div className={cn("px-8 pb-8", className)}>
+    <div className={cn(compact ? "px-6 pb-6" : "px-8 pb-8", className)}>
       <div className="flex flex-wrap items-end gap-x-8 gap-y-1 border-b border-border">
         {GRAPH_TABS.map(({ id, label, icon: Icon, helpTitle, helpBody, helpAria }, i) => (
           <div
@@ -5245,15 +5266,15 @@ function GraphPanel({
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
-              <Icon className="h-[18px] w-[18px]" aria-hidden />
+              {!compact && <Icon className="h-[18px] w-[18px]" aria-hidden />}
               {label}
             </button>
-            <TableColumnHelp
+            {!compact && <TableColumnHelp
               title={helpTitle}
               body={helpBody}
               ariaLabel={helpAria}
               variant="compact"
-            />
+            />}
           </div>
         ))}
       </div>
@@ -6207,7 +6228,9 @@ export default function ResultsTab({
   campaign,
   onNavigateToVitals,
   resultsTable,
+  featureFlagReport = false,
 }: {
+  featureFlagReport?: boolean;
   resultsTable?: ReactNode;
   campaign: Campaign;
   onNavigateToVitals: () => void;
@@ -6431,7 +6454,21 @@ export default function ResultsTab({
   return (
     <TooltipProvider delayDuration={200}>
       <div className="flex h-full min-h-0 min-w-0 flex-1 items-stretch overflow-hidden">
-      {compareMode ? (
+      {featureFlagReport ? (
+        <aside aria-label="Report metrics" className="w-[240px] shrink-0 overflow-y-auto border-r border-border bg-canvas max-lg:w-[200px]">
+          {[
+            { title: 'Primary Metric', metrics: [campaign.primaryMetric] },
+            { title: 'Secondary', metrics: reportSecondaryMetrics(campaign.report).map((metric) => metric.name) },
+            { title: 'Guardrails', metrics: reportGuardrailMetrics(campaign.report).map((metric) => metric.name) },
+          ].map(group => <section key={group.title} className="space-y-2 border-b border-border p-4">
+            <h2 className="text-sm font-semibold">{group.title}</h2>
+            {group.metrics.map(name => <button key={name} type="button" aria-current={selectedMetric === name ? 'true' : undefined} onClick={() => setSelectedMetric(name)} className={cn('flex min-h-9 w-full items-center gap-2 rounded-sm px-3 py-1 text-left text-sm hover:bg-muted', selectedMetric === name && 'bg-accent font-semibold text-accent-foreground')}>
+              <img className="shrink-0" src={/average order value/i.test(name) ? '/feature-flags/report-layout/revenue.svg' : '/feature-flags/report-layout/metric.svg'} alt="" />
+              <span className="truncate" title={name}>{name}</span>
+            </button>)}
+          </section>)}
+        </aside>
+      ) : compareMode ? (
         <CompareMetricSelector
           campaign={campaign}
           selected={compareSelected}
@@ -6453,9 +6490,19 @@ export default function ResultsTab({
       )}
       <div
         ref={metricsScrollRef}
-        className="min-h-0 min-w-0 flex-1 overflow-auto"
+        className={cn(
+          "min-h-0 min-w-0 flex-1 overflow-auto",
+          featureFlagReport &&
+            "flag-report-scroll bg-canvas [scrollbar-gutter:stable]"
+        )}
       >
-        <div className="w-full min-w-[44rem] space-y-8 px-8 py-8">
+        <div
+          className={
+            featureFlagReport
+              ? "flag-report-body mx-auto w-full max-w-[950px] space-y-6 px-6 pb-8 pt-6"
+              : "w-full min-w-[44rem] space-y-8 px-8 py-8"
+          }
+        >
           <LearningsDialog open={learningsOpen} onOpenChange={setLearningsOpen} />
           {compareMode ? (
             <>
@@ -6501,9 +6548,14 @@ export default function ResultsTab({
           ) : (
             <>
               {pageHeader}
-              <ResultsFilterPanel campaignId={campaign.id} />
+              <ResultsFilterPanel
+                campaignId={campaign.id}
+                compact={featureFlagReport}
+                campaignOverride={featureFlagReport ? campaign : undefined}
+              />
               <div className="space-y-4">
                 <MetricHeader
+                  compact={featureFlagReport}
                   campaign={campaign}
                   metric={selectedMetric}
                   isPrimary={selectedMetric === campaign.primaryMetric}
@@ -6512,12 +6564,25 @@ export default function ResultsTab({
                     selectedMetric
                   )}
                 />
-                {renderMetricResultsCard(selectedMetric, {
-                  showConclusion:
-                    !resultsTable &&
-                    selectedMetric === campaign.primaryMetric,
-                  graphs: "always",
-                })}
+                {featureFlagReport ? (
+                  <div className="space-y-6">
+                    <FlagExperimentResults metric={selectedMetric} />
+                    <GraphPanel
+                      campaign={campaign}
+                      metricName={selectedMetric}
+                      filters={filters}
+                      defaultGraph={viewSettings.defaultGraph}
+                      compact
+                    />
+                  </div>
+                ) : (
+                  renderMetricResultsCard(selectedMetric, {
+                    showConclusion:
+                      !resultsTable &&
+                      selectedMetric === campaign.primaryMetric,
+                    graphs: "always",
+                  })
+                )}
               </div>
             </>
           )}

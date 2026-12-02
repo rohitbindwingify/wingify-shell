@@ -343,7 +343,10 @@ export const NAV: NavItem[] = [
     ]},
     { items: [
       { label: "Holdouts", path: "/feature-management/holdout", icon: Lock, hideCreate: true },
+      { label: "Mutually Exclusive Groups", path: "/feature-management/mutually-exclusive-groups", hideCreate: true },
+      { label: "Environments", path: "/feature-management/environments", hideCreate: true },
       { label: "Tech Debt", path: "/feature-management/tech-debt", icon: Wrench, hideCreate: true },
+      { label: "Monitoring & Settings", path: "/feature-management/settings", hideCreate: true },
     ]},
   ]},
   { label: "Commerce", path: "/commerce", icon: ShellCommerceIcon as LucideIcon, activeIcon: ShellCommerceFillIcon as LucideIcon, group: 2, pinnable: true, sections: [

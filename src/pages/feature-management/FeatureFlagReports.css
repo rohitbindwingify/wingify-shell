@@ -1,0 +1,10 @@
+.flag-report-scroll {
+  scrollbar-color: var(--border-strong) var(--canvas);
+}
+.flag-report-scroll::-webkit-scrollbar { width: 12px; }
+.flag-report-scroll::-webkit-scrollbar-track { background: var(--canvas); }
+.flag-report-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border: 3px solid var(--canvas);
+  border-radius: 999px;
+}
