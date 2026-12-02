@@ -23,7 +23,6 @@ import {
   type ReactNode,
 } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import * as HoverCard from "@radix-ui/react-hover-card";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import {
   ChevronDown,
@@ -64,6 +63,7 @@ import HelpSupportPopover from "./HelpSupportPopover";
 import WingifyLogoButton from "./WingifyLogoButton";
 import ProfileAvatar from "./ProfileAvatar";
 import { useProfileSubmenuStore } from "@/store/profileSubmenu";
+import { RailPinnableTooltip } from "./RailPinnableTooltip";
 
 /** Bottom rail icons (order remapped for collapsed vs expanded). */
 const UTILITY_BAR_PATHS = [
@@ -876,31 +876,12 @@ export default function ExpandedNav({
       item.path !== "/activity-timeline"
     ) {
       hoverRow = item.pinnable ? (
-        <HoverCard.Root openDelay={150} closeDelay={150}>
-          <HoverCard.Trigger asChild>{row}</HoverCard.Trigger>
-          <HoverCard.Portal>
-            <HoverCard.Content
-              side="right"
-              sideOffset={8}
-              className={cn(tooltipContentClass, "flex items-center gap-2")}
-            >
-              <span className="font-main-menu">{item.label}</span>
-              {canUnpin(item.path) && (
-                <button
-                  type="button"
-                  aria-label={`Hide ${item.label} from sidebar`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    unpin(item.path);
-                  }}
-                  className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <EyeOff className="h-3 w-3" />
-                </button>
-              )}
-            </HoverCard.Content>
-          </HoverCard.Portal>
-        </HoverCard.Root>
+        <RailPinnableTooltip
+          label={item.label}
+          row={row}
+          canUnpin={canUnpin(item.path)}
+          onUnpin={() => unpin(item.path)}
+        />
       ) : (
         <Tooltip.Root>
           <Tooltip.Trigger asChild>{row}</Tooltip.Trigger>
