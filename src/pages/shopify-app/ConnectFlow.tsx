@@ -37,9 +37,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import wordmarkUrl from "@/assets/wingify-wordmark.png";
 import {
+  CATALOG,
   COMMERCE_SITES,
   CONNECT_ERROR,
   SETUP_STEPS,
@@ -48,12 +50,12 @@ import {
   type CommerceSite,
   type ConnectScenario,
 } from "@/data/shopifyConnect";
-import AppSettings, { SyncProgress, type TagState } from "./AppSettings";
+import AppSettings, { SyncProgress, syncMinutesLeft, type TagState } from "./AppSettings";
 import { AppMark } from "./StoreAdminFrame";
 
-/** Products in the dummy catalog. A full sync takes about 5 minutes in real life;
- *  the prototype runs it in ~40 seconds and shows the real-world time left. */
-const CATALOG_TOTAL = 1248;
+/** Products in the dummy catalog. The first sync takes up to 3 hours in real life;
+ *  the prototype runs it in about a minute and shows real-world times. */
+const CATALOG_TOTAL = CATALOG.products;
 
 export type Phase =
   | "detecting"
@@ -98,8 +100,8 @@ const STEP_COPY = [
   },
   {
     title: "Automatic setup",
-    time: "About 5 minutes",
-    preview: "We link the store, add tracking and sync your catalog. It runs by itself, so you can leave and come back.",
+    time: "About 30 seconds",
+    preview: "We link the store, add tracking and start your catalog sync. The sync then runs in the background, so nobody has to wait for it.",
   },
 ] as const;
 
@@ -697,9 +699,6 @@ function SetupCard({
   active,
   failed,
   onRetry,
-  synced,
-  syncRunning,
-  onContinue,
   onSwitchAccount,
 }: {
   site: CommerceSite;
@@ -707,20 +706,9 @@ function SetupCard({
   active: number;
   failed: boolean;
   onRetry: () => void;
-  synced: number;
-  syncRunning: boolean;
-  onContinue: () => void;
   onSwitchAccount: () => void;
 }) {
-  const syncIndex = SETUP_STEPS.findIndex((s) => s.id === "sync");
-  const syncing = active === syncIndex && syncRunning;
-  // The quick steps take seconds; the catalog sync is ~5 minutes, so it carries most of the bar.
-  const quickShare = 0.05;
-  const progress =
-    active > syncIndex
-      ? 1
-      : Math.min(active, syncIndex) * quickShare +
-        (active === syncIndex ? (1 - syncIndex * quickShare) * (synced / CATALOG_TOTAL) : 0);
+  const progress = Math.min(1, active / SETUP_STEPS.length);
   return (
     <Card className="rounded-2xl shadow-sm">
       <CardHeader className="gap-2 p-8 pb-6">
@@ -729,20 +717,16 @@ function SetupCard({
             <CardTitle className="text-xl tracking-tight">
               {failed
                 ? "Setup paused"
-                : syncing
-                  ? `${site.name} is connected. Syncing your catalog`
-                  : reinstall
+                : reinstall
                   ? `Reconnecting to ${site.name}`
                   : `Setting up ${site.name}`}
             </CardTitle>
             <CardDescription className="leading-relaxed">
               {failed
                 ? "One step needs a retry. Everything done so far is kept."
-                : syncing
-                  ? "The first catalog sync takes about 5 minutes. It keeps going in the background, so there's no need to wait on this page."
-                  : reinstall
+                : reinstall
                   ? "This store was connected before, so there's no login and nothing to pick."
-                  : "Takes about 5 minutes, mostly the catalog sync. It runs by itself, so you can leave this page and come back."}
+                  : "Takes about 30 seconds. Your catalog then syncs in the background, so you won't wait for it here."}
             </CardDescription>
           </div>
           <span className="shrink-0 pt-1 text-sm font-medium tabular-nums text-foreground">
@@ -788,18 +772,6 @@ function SetupCard({
             </div>
           </div>
         ) : null}
-        {syncing ? (
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-muted/30 p-5">
-            <p className="max-w-md text-sm text-muted-foreground">
-              You can start using the app now, or close it. We'll keep syncing
-              and the catalog fills in as products arrive.
-            </p>
-            <Button onClick={onContinue} className="gap-1.5">
-              Continue while it syncs
-              <ArrowRight className="size-4" strokeWidth={1.75} aria-hidden />
-            </Button>
-          </div>
-        ) : null}
         <ol className="space-y-1" aria-live="polite">
           {SETUP_STEPS.map((step, i) => {
             const state =
@@ -824,14 +796,6 @@ function SetupCard({
                     </p>
                   ) : state === "failed" ? (
                     <p className="text-xs text-muted-foreground">Paused at this step</p>
-                  ) : "eta" in step ? (
-                    state === "running" ? (
-                      <div className="mt-3 w-full">
-                        <SyncProgress synced={synced} total={CATALOG_TOTAL} running />
-                      </div>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">{step.eta}</p>
-                    )
                   ) : null}
                 </div>
               </li>
@@ -864,6 +828,11 @@ function DoneCard({
   setTag,
   synced,
   syncRunning,
+  syncStartedAt,
+  syncDoneBy,
+  firstSync,
+  notify,
+  setNotify,
   onOpenSettings,
 }: {
   site: CommerceSite;
@@ -872,9 +841,14 @@ function DoneCard({
   setTag: (t: TagState) => void;
   synced: number;
   syncRunning: boolean;
+  syncStartedAt?: number;
+  syncDoneBy?: number;
+  firstSync: boolean;
+  notify: boolean;
+  setNotify: (on: boolean) => void;
   onOpenSettings: () => void;
 }) {
-  const minutesLeft = Math.max(1, Math.ceil((1 - synced / CATALOG_TOTAL) * 5));
+  const waitingOnSync = tag === "on" && firstSync;
 
   return (
     <div className="flex flex-col gap-6">
@@ -886,13 +860,13 @@ function DoneCard({
             </h2>
             <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
               {syncRunning
-                ? `Your catalog is still syncing in the background, about ${minutesLeft} min left. You can close this app. Search and recommendations start working once it's done.`
-                : "Your products and shopper activity now flow to Wingify Commerce on their own. One last step below makes it live for shoppers."}
+                ? "Shopper tracking is already on. Your catalog is now syncing in the background. You can close this app, nothing is lost and you don't need to come back to finish it."
+                : "Your products and shopper activity now flow to Wingify Commerce on their own."}
             </p>
           </div>
           <ConnectionVisual linked siteName={`${site.name} · Site ID ${site.siteId}`} />
           <Separator />
-          <dl className="grid gap-x-10 gap-y-5 sm:grid-cols-2">
+          <dl className="grid gap-x-10 gap-y-5 sm:grid-cols-3">
             {[
               ["Wingify Commerce site", `${site.name} · Site ID ${site.siteId}`],
               ["Account", account],
@@ -910,13 +884,54 @@ function DoneCard({
                 </Badge>
               </dd>
             </div>
-            <div className="sm:col-span-2">
-              <dt className="mb-2 text-xs text-muted-foreground">Catalog</dt>
-              <dd>
-                <SyncProgress synced={synced} total={CATALOG_TOTAL} running={syncRunning} />
-              </dd>
-            </div>
           </dl>
+        </CardContent>
+      </Card>
+
+      <Card className="rounded-2xl shadow-sm">
+        <CardContent className="flex flex-col gap-6 p-8">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="max-w-xl space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-medium text-foreground">Catalog sync</p>
+                <Badge tone={syncRunning ? "neutral" : "green"} size="sm">
+                  {syncRunning ? "In progress" : "Up to date"}
+                </Badge>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {firstSync
+                  ? `${CATALOG.products.toLocaleString()} products and ${CATALOG.attributes} attributes. A catalog this size can take up to 3 hours the first time. Most stores finish in about ${CATALOG.typicalMinutes} minutes.`
+                  : syncRunning
+                  ? "Your catalog is already in Wingify Commerce, so only changes sync. This usually takes a few minutes."
+                  : "Your full catalog is in Wingify Commerce. From now on only changes sync, usually within minutes."}
+              </p>
+            </div>
+          </div>
+          <SyncProgress
+            synced={synced}
+            total={CATALOG_TOTAL}
+            running={syncRunning}
+            startedAt={syncStartedAt}
+            doneBy={syncDoneBy}
+            detailed
+          />
+          {syncRunning ? (
+            <>
+              <Separator />
+              <div className="flex items-start justify-between gap-6">
+                <div className="space-y-1">
+                  <Label htmlFor="notify-done" className="text-sm font-medium text-foreground">
+                    Email me when it's done
+                  </Label>
+                  <p className="text-sm text-muted-foreground">
+                    We'll write to {account}, and also if the sync stops and needs you. If
+                    anything is interrupted, it picks up where it left off.
+                  </p>
+                </div>
+                <Switch id="notify-done" checked={notify} onCheckedChange={setNotify} />
+              </div>
+            </>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -925,18 +940,26 @@ function DoneCard({
           <div className="min-w-0 max-w-md space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-medium text-foreground">
-                {tag === "on" ? "Live on your storefront" : "Last step: make it live on your storefront"}
+                {tag === "on" && !firstSync
+                  ? "Live on your storefront"
+                  : firstSync
+                    ? "While you wait: get your storefront ready"
+                    : "Last step: make it live on your storefront"}
               </p>
-              <Badge tone={tag === "on" ? "green" : "amber"} size="sm">
-                {tag === "on" ? "Live" : "Not live yet"}
+              <Badge tone={tag === "on" && !firstSync ? "green" : "amber"} size="sm">
+                {tag !== "on" ? "Not live yet" : waitingOnSync ? "Turns on after sync" : "Live"}
               </Badge>
             </div>
             <p className="text-sm text-muted-foreground">
               {tag === "on"
-                ? "Shoppers now see Wingify search and recommendations on every page."
+                ? waitingOnSync
+                  ? "Published. The block stays hidden from shoppers until the sync finishes, then switches on by itself."
+                  : "Shoppers now see Wingify search and recommendations on every page."
                 : tag === "opened"
                   ? "In the theme editor, press Save. Then come back and confirm."
-                  : "We've added the Wingify Commerce block to your theme. Open the theme editor and press Save to publish it."}
+                  : firstSync
+                    ? "Publish the Wingify Commerce block now. Shoppers won't see it until your catalog is ready, so nobody sees half a catalog."
+                    : "We've added the Wingify Commerce block to your theme. Open the theme editor and press Save to publish it."}
             </p>
           </div>
           {tag === "off" ? (
@@ -999,6 +1022,21 @@ export default function ConnectFlow({
   const [tag, setTag] = useState<TagState>("off");
   const [synced, setSynced] = useState(0);
   const [syncRunning, setSyncRunning] = useState(false);
+  const [syncStartedAt, setSyncStartedAt] = useState<number>();
+  const [syncDoneBy, setSyncDoneBy] = useState<number>();
+  const [notify, setNotify] = useState(true);
+  // Reinstall: the catalog is already in Wingify, so only changes sync.
+  const [catalogReady, setCatalogReady] = useState(scenario === "reinstall");
+  const firstSync = syncRunning && !catalogReady;
+
+  /** Start a sync from `from` products; "done by" is planned on the worst case. */
+  const startSync = (from: number) => {
+    const now = Date.now();
+    setSynced(from);
+    setSyncStartedAt(now);
+    setSyncDoneBy(now + Math.ceil(syncMinutesLeft(from, CATALOG_TOTAL) / 5) * 5 * 60_000);
+    setSyncRunning(true);
+  };
 
   const site = useMemo(
     () => COMMERCE_SITES.find((s) => s.id === siteId) ?? COMMERCE_SITES[0],
@@ -1031,13 +1069,10 @@ export default function ConnectFlow({
       const t = window.setTimeout(() => setPhase("done"), 500);
       return () => window.clearTimeout(t);
     }
-    if (SETUP_STEPS[active].id === "sync") {
-      if (!syncRunning) {
-        // Reinstall: most of the catalog is already there, only changes sync.
-        setSynced(reinstall ? Math.round(CATALOG_TOTAL * 0.85) : 0);
-        setSyncRunning(true);
-      }
-      return;
+    if (SETUP_STEPS[active].id === "sync" && !syncRunning) {
+      // Setup only starts the sync; it runs on in the background.
+      // Reinstall: most of the catalog is already there, only changes sync.
+      startSync(reinstall ? Math.round(CATALOG_TOTAL * 0.85) : 0);
     }
     const t = window.setTimeout(
       () => {
@@ -1057,7 +1092,7 @@ export default function ConnectFlow({
   useEffect(() => {
     if (!syncRunning) return;
     const t = window.setInterval(() => {
-      setSynced((n) => Math.min(CATALOG_TOTAL, n + Math.ceil(CATALOG_TOTAL / 80)));
+      setSynced((n) => Math.min(CATALOG_TOTAL, n + Math.ceil(CATALOG_TOTAL / 120)));
     }, 500);
     return () => window.clearInterval(t);
   }, [syncRunning]);
@@ -1065,7 +1100,7 @@ export default function ConnectFlow({
   useEffect(() => {
     if (!syncRunning || synced < CATALOG_TOTAL) return;
     setSyncRunning(false);
-    if (phase === "connecting") setActive(SETUP_STEPS.length);
+    setCatalogReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [synced, syncRunning]);
 
@@ -1076,6 +1111,7 @@ export default function ConnectFlow({
 
   /** Back to step 1, logged out. Used by Disconnect, Use a different account and reinstall. */
   const resetToLogin = (message: string, openFreshLogin: boolean) => {
+    setCatalogReady(false);
     setSyncRunning(false);
     setSynced(0);
     setActive(0);
@@ -1174,9 +1210,6 @@ export default function ConnectFlow({
         setRetried(true);
         setFailed(false);
       }}
-      synced={synced}
-      syncRunning={syncRunning}
-      onContinue={() => setPhase("done")}
       onSwitchAccount={() =>
         resetToLogin("Stopped reconnecting. Log in with the account you want to use.", true)
       }
@@ -1214,10 +1247,12 @@ export default function ConnectFlow({
         synced={synced}
         total={CATALOG_TOTAL}
         syncRunning={syncRunning}
-        onSyncNow={() => {
-          setSynced(0);
-          setSyncRunning(true);
-        }}
+        syncStartedAt={syncStartedAt}
+        syncDoneBy={syncDoneBy}
+        firstSync={firstSync}
+        notify={notify}
+        onNotifyChange={setNotify}
+        onSyncNow={() => startSync(Math.round(CATALOG_TOTAL * 0.97))}
         onBack={() => setPhase("done")}
         onDisconnect={() =>
           resetToLogin(
@@ -1232,6 +1267,7 @@ export default function ConnectFlow({
           )
         }
         onChangeSite={() => {
+          setCatalogReady(false);
           setSyncRunning(false);
           setSynced(0);
           setActive(0);
@@ -1249,6 +1285,11 @@ export default function ConnectFlow({
         setTag={setTag}
         synced={synced}
         syncRunning={syncRunning}
+        syncStartedAt={syncStartedAt}
+        syncDoneBy={syncDoneBy}
+        firstSync={firstSync}
+        notify={notify}
+        setNotify={setNotify}
         onOpenSettings={() => setPhase("settings")}
       />
     ) : (

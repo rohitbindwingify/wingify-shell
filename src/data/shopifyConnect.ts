@@ -58,7 +58,28 @@ export const SETUP_STEPS = [
   { id: "link", label: "Link your store to the site", done: "Linked to {site}" },
   { id: "token", label: "Secure the connection", done: "Secure connection created" },
   { id: "pixel", label: "Turn on shopper tracking", done: "Tracking page views, product views and purchases" },
-  { id: "sync", label: "Sync your catalog", done: "1,248 products synced", eta: "Takes about 5 minutes" },
+  { id: "sync", label: "Start your catalog sync", done: "Started. It runs in the background" },
+] as const;
+
+/**
+ * The first catalog sync. Real time depends on products and attributes: 20 minutes
+ * to 3 hours, around 40 minutes on average. The UI is designed for the worst case:
+ * nobody waits for it, it shows stages and a finish time, and it emails when done.
+ * The prototype compresses it to about a minute but shows real-world times.
+ */
+export const CATALOG = {
+  products: 48_600,
+  attributes: 212,
+  typicalMinutes: 40,
+  worstCaseMinutes: 180,
+} as const;
+
+/** What the sync does, in order, with the share of the work each part takes. */
+export const SYNC_STAGES = [
+  { id: "products", label: "Products and variants", until: 0.55 },
+  { id: "attributes", label: "Attributes and filters", until: 0.8 },
+  { id: "collections", label: "Collections and inventory", until: 0.9 },
+  { id: "index", label: "Building your search index", until: 1 },
 ] as const;
 
 export type SetupStepId = (typeof SETUP_STEPS)[number]["id"];
@@ -177,7 +198,7 @@ export const MARKETPLACE_LISTING = {
   highlights: [
     "Works with your current theme",
     "No code to copy or paste",
-    "Set up in about 5 minutes",
+    "Connect in about a minute",
   ],
   features: [
     {

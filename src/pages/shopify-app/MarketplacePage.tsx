@@ -23,7 +23,7 @@ const LISTING_MEDIA = [
   { src: "/shopify-app/listing/hero.svg", alt: "Search that learns from every shopper" },
   { src: "/shopify-app/listing/screen-connect.svg", alt: "Connect in one click" },
   { src: "/shopify-app/listing/screen-setup.svg", alt: "Setup runs by itself" },
-  { src: "/shopify-app/listing/screen-connected.svg", alt: "Connected in about 5 minutes" },
+  { src: "/shopify-app/listing/screen-connected.svg", alt: "Connected, catalog syncing in the background" },
 ];
 
 function Stars({ count = 5, className }: { count?: number; className?: string }) {

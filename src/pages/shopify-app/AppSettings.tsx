@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
+  Check,
   ExternalLink,
   RefreshCw,
 } from "@/components/icons/protoLucide";
@@ -22,47 +23,140 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { SHOPIFY_STORE, type CommerceSite } from "@/data/shopifyConnect";
+import { CATALOG, SHOPIFY_STORE, SYNC_STAGES, type CommerceSite } from "@/data/shopifyConnect";
 
 export type TagState = "off" | "opened" | "on";
 
-/** Catalog sync progress: a full sync takes about 5 minutes and runs in the background. */
+/** "2 h 40 min", "35 min". */
+export function formatDuration(minutes: number) {
+  const m = Math.max(1, Math.round(minutes));
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  if (!h) return `${r} min`;
+  return r ? `${h} h ${r} min` : `${h} h`;
+}
+
+function clock(ms: number) {
+  return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+/** Share of the first sync left, in real-world minutes, planned for the worst case. */
+export function syncMinutesLeft(synced: number, total: number) {
+  return CATALOG.worstCaseMinutes * (1 - synced / total);
+}
+
+/**
+ * Catalog sync status. The first sync can take up to 3 hours, so it says what is
+ * happening (stage), how long is left, when it should be done, and that it's alive.
+ * `detailed` adds the stage list and the started / expected times.
+ */
 export function SyncProgress({
   synced,
   total,
   running,
+  startedAt,
+  doneBy,
+  detailed = false,
 }: {
   synced: number;
   total: number;
   running: boolean;
+  /** Real clock time the sync started (prototype runs it fast). */
+  startedAt?: number;
+  /** Latest real clock time it should finish, from the worst case. */
+  doneBy?: number;
+  detailed?: boolean;
 }) {
-  const pct = Math.min(100, Math.round((synced / total) * 100));
-  const minutesLeft = Math.max(1, Math.ceil((1 - synced / total) * 5));
+  const fraction = Math.min(1, synced / total);
+  const pct = Math.round(fraction * 100);
+  const products = Math.min(total, Math.round((Math.min(fraction, 0.55) / 0.55) * total));
+  const stageIndex = SYNC_STAGES.findIndex((s) => fraction < s.until);
+  const stage = SYNC_STAGES[stageIndex === -1 ? SYNC_STAGES.length - 1 : stageIndex];
+  const estimating = running && fraction < 0.04;
+  const left = syncMinutesLeft(synced, total);
+  const expectedBy = doneBy;
+
   return (
-    <div className="space-y-2" aria-live="polite">
-      <div className="flex items-baseline justify-between gap-4 text-sm">
-        <span className="font-medium tabular-nums text-foreground">
-          {running
-            ? `${synced.toLocaleString()} of ${total.toLocaleString()} products`
-            : `${total.toLocaleString()} products synced`}
-        </span>
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {running ? `About ${minutesLeft} min left` : "Up to date"}
-        </span>
-      </div>
-      <div
-        className="h-1.5 overflow-hidden rounded-full bg-muted"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={synced}
-        aria-label="Catalog sync"
-      >
+    <div className="space-y-4" aria-live="polite">
+      <div className="space-y-2">
+        <div className="flex items-baseline justify-between gap-4 text-sm">
+          <span className="font-medium tabular-nums text-foreground">
+            {running
+              ? `${stage.label} · ${pct}%`
+              : `${total.toLocaleString()} products synced`}
+          </span>
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+            {!running
+              ? "Up to date"
+              : estimating
+                ? "Working out time left…"
+                : `About ${formatDuration(left)} left`}
+          </span>
+        </div>
         <div
-          className="h-full rounded-full bg-foreground transition-all duration-500 ease-out"
-          style={{ width: `${pct}%` }}
-        />
+          className="h-1.5 overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={pct}
+          aria-label="Catalog sync"
+        >
+          <div
+            className="h-full rounded-full bg-foreground transition-all duration-500 ease-out"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+        {running ? (
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="relative flex size-1.5" aria-hidden>
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-foreground/40" />
+              <span className="relative inline-flex size-1.5 rounded-full bg-foreground" />
+            </span>
+            {products.toLocaleString()} of {total.toLocaleString()} products · updated just now
+          </p>
+        ) : null}
       </div>
+
+      {detailed && running ? (
+        <>
+          <ol className="grid gap-2 sm:grid-cols-2">
+            {SYNC_STAGES.map((s, i) => {
+              const state = i < stageIndex || stageIndex === -1 ? "done" : i === stageIndex ? "active" : "next";
+              return (
+                <li key={s.id} className="flex items-center gap-2.5 text-sm">
+                  <span
+                    className={cn(
+                      "flex size-4 shrink-0 items-center justify-center rounded-full border",
+                      state === "done" && "border-foreground bg-foreground text-background",
+                      state === "active" && "border-foreground",
+                      state === "next" && "border-dashed border-border"
+                    )}
+                    aria-hidden
+                  >
+                    {state === "done" ? <Check className="size-2.5" strokeWidth={3} /> : null}
+                    {state === "active" ? <span className="size-1.5 rounded-full bg-foreground" /> : null}
+                  </span>
+                  <span className={state === "next" ? "text-muted-foreground" : "text-foreground"}>
+                    {s.label}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          {startedAt && expectedBy ? (
+            <dl className="grid grid-cols-2 gap-4 rounded-xl bg-muted/40 p-4 text-sm">
+              <div>
+                <dt className="text-xs text-muted-foreground">Started</dt>
+                <dd className="font-medium text-foreground">{clock(startedAt)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Done by</dt>
+                <dd className="font-medium text-foreground">{clock(expectedBy)} at the latest</dd>
+              </div>
+            </dl>
+          ) : null}
+        </>
+      ) : null}
     </div>
   );
 }
@@ -126,7 +220,7 @@ const CONFIRM_COPY: Record<
     title: "Use a different account?",
     body: ({ account }) => [
       `This disconnects ${SHOPIFY_STORE.name} from ${account}.`,
-      "You'll log in with the other account and pick a site. Setup then runs again, about 5 minutes.",
+      "You'll log in with the other account and pick a site. The catalog then syncs again from scratch, which can take up to 3 hours.",
     ],
     action: "Disconnect and switch",
     destructive: true,
@@ -135,7 +229,7 @@ const CONFIRM_COPY: Record<
     title: "Link a different site?",
     body: ({ account }) => [
       `You stay logged in as ${account} and pick another site.`,
-      "Setup runs again for the new site, about 5 minutes. Sync and tracking pause until it's done.",
+      "The catalog syncs again to the new site, which can take up to 3 hours. Your storefront keeps the current results until it finishes.",
     ],
     action: "Choose another site",
     destructive: false,
@@ -155,7 +249,18 @@ export default function AppSettings({
   total,
   syncRunning,
   onSyncNow,
+  syncStartedAt,
+  syncDoneBy,
+  firstSync,
+  notify,
+  onNotifyChange,
 }: {
+  syncStartedAt?: number;
+  syncDoneBy?: number;
+  /** The first full sync is running: the storefront block waits for it. */
+  firstSync: boolean;
+  notify: boolean;
+  onNotifyChange: (on: boolean) => void;
   synced: number;
   total: number;
   syncRunning: boolean;
@@ -248,7 +353,7 @@ export default function AppSettings({
 
       <Section
         title="Catalog sync"
-        description="Products, collections and inventory stay in sync on their own. A full sync takes about 5 minutes."
+        description={`Products, attributes, collections and inventory. The first sync can take up to 3 hours. After that only changes sync, usually within minutes.`}
         footer={
           <Button
             variant="outline"
@@ -257,11 +362,18 @@ export default function AppSettings({
             onClick={onSyncNow}
           >
             <RefreshCw className={cn("size-4", syncRunning && "animate-spin")} strokeWidth={1.75} aria-hidden />
-            {syncRunning ? "Syncing…" : "Sync now"}
+            {syncRunning ? "Syncing…" : "Sync changes now"}
           </Button>
         }
       >
-        <SyncProgress synced={synced} total={total} running={syncRunning} />
+        <SyncProgress
+          synced={synced}
+          total={total}
+          running={syncRunning}
+          startedAt={syncStartedAt}
+          doneBy={syncDoneBy}
+          detailed
+        />
         <dl className="space-y-4">
           <Row label="Status">
             {syncRunning ? (
@@ -274,13 +386,23 @@ export default function AppSettings({
               </Badge>
             )}
           </Row>
-          <Row label="Last synced">{syncRunning ? "In progress" : "Just now"}</Row>
+          <Row label="Catalog">
+            {total.toLocaleString()} products · {CATALOG.attributes} attributes
+          </Row>
+          {syncRunning ? null : <Row label="Last synced">Just now</Row>}
         </dl>
-        {syncRunning ? (
-          <p className="text-sm text-muted-foreground">
-            You can close this app. The sync keeps going and the catalog updates when it's done.
-          </p>
-        ) : null}
+        <Separator />
+        <div className="flex items-start justify-between gap-6">
+          <div className="space-y-1">
+            <Label htmlFor="notify" className="text-sm font-medium text-foreground">
+              Email me when a sync finishes
+            </Label>
+            <p className="text-sm text-muted-foreground">
+              Sent to {account}. Also if a sync stops and needs you.
+            </p>
+          </div>
+          <Switch id="notify" checked={notify} onCheckedChange={onNotifyChange} />
+        </div>
       </Section>
 
       <Section
@@ -320,10 +442,16 @@ export default function AppSettings({
       >
         <dl className="space-y-4">
           <Row label="Status">
-            <Badge tone={tag === "on" ? "green" : "amber"} size="md">
-              {tag === "on" ? "Live" : "Not live yet"}
+            <Badge tone={tag === "on" && !firstSync ? "green" : "amber"} size="md">
+              {tag !== "on" ? "Not live yet" : firstSync ? "Turns on after sync" : "Live"}
             </Badge>
           </Row>
+          {tag === "on" && firstSync ? (
+            <p className="text-sm text-muted-foreground">
+              The block is published but stays hidden from shoppers until the catalog sync
+              finishes, so nobody sees half a catalog. It switches on by itself.
+            </p>
+          ) : null}
           {tag === "on" ? null : (
             <p className="text-sm text-muted-foreground">
               {tag === "opened"
