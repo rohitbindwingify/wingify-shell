@@ -6,7 +6,7 @@
  * first when the header is tight — the name shrinks/hides before the page or item name, while the
  * icon, #number and chevron stay (flex shrink priority, no measuring). */
 /* Change summary: new "Wingify Internal" workspace — its menu lists customer accounts with a
- * search field and a sort menu (Recent / Most visited / Name) on the Accounts label (visit history lives in the workspace store);
+ * search field and a sort menu (Recent / Most visited) on the Accounts label (visit history lives in the workspace store);
  * accounts and the user's own workspaces share one scroll (search filters both). */
 /* Change summary: tight headers — the name shrinks first, then the #number; once both are squeezed
  * out the trigger folds to icon + chevron (full name stays in the hover title). Uses the shared
@@ -327,11 +327,10 @@ function WorkspaceItems({
   );
 }
 
-type AccountSort = "recent" | "top" | "name";
+type AccountSort = "recent" | "top";
 const SORT_LABEL: Record<AccountSort, string> = {
   recent: "Recent",
   top: "Most visited",
-  name: "Name A–Z",
 };
 
 /** Internal workspace menu — search all customer accounts, or browse Recent / Top visited. */
@@ -370,7 +369,6 @@ function InternalAccountsMenu({
     const byName = (a: InternalAccount, b: InternalAccount) =>
       a.name.localeCompare(b.name);
     return [...matches].sort((a, b) => {
-      if (sort === "name") return byName(a, b);
       const va = visits[a.accountId];
       const vb = visits[b.accountId];
       if (va && !vb) return -1;
