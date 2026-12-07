@@ -52,6 +52,7 @@ import {
 } from "@/data/shopifyConnect";
 import AppSettings, {
   LastSyncDetails,
+  ThemeEmbedSetup,
   SyncProgress,
   syncMinutesLeft,
   type LastSync,
@@ -63,7 +64,8 @@ import { AppMark } from "./StoreAdminFrame";
  *  the prototype runs it in about a minute and shows real-world times. */
 const CATALOG_TOTAL = CATALOG.products;
 
-const TIMING_COPY = "Depending on how many products and attributes you have, it can take anywhere from 20 minutes to 3 hours.";
+/** The estimate depends on catalog size, so say it about this store, not in general. */
+const SIZE_LINE = `With ${CATALOG.products.toLocaleString()} products and ${CATALOG.attributes} attributes, your catalog is on the larger side, so this could take up to 3 hours. Most stores finish in about ${CATALOG.typicalMinutes} minutes.`;
 
 export type Phase =
   | "detecting"
@@ -747,10 +749,10 @@ function SetupCard({
                 : syncing && reinstall
                   ? "Your catalog is already in Wingify Commerce, so only changes sync. This usually takes a few minutes."
                   : syncing
-                  ? `The first catalog sync usually takes about 40 minutes. ${TIMING_COPY} It keeps going in the background, so there's no need to wait on this page.`
+                  ? `${SIZE_LINE} You don't need to stay on this page.`
                   : reinstall
                   ? "This store was connected before, so there's no login and nothing to pick."
-                  : `Linking takes a few seconds. Then the catalog sync usually takes about 40 minutes. ${TIMING_COPY}`}
+                  : "Linking takes a few seconds. The catalog sync comes last and takes the longest."}
             </CardDescription>
           </div>
           {syncing ? null : (
@@ -920,7 +922,9 @@ function DoneCard({
             <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
               {syncRunning
                 ? "Shopper tracking is already on. Your catalog is now syncing in the background. You can close this app, nothing is lost and you don't need to come back to finish it."
-                : "Your products and shopper activity now flow to Wingify Commerce on their own."}
+                : tag === "on"
+                  ? "Your products and shopper activity now flow to Wingify Commerce on their own."
+                  : "Your products and shopper activity now flow to Wingify Commerce. One step left: turn it on in your theme so shoppers see it."}
             </p>
           </div>
           <ConnectionVisual linked siteName={`${site.name} · Site ID ${site.siteId}`} />
@@ -938,12 +942,37 @@ function DoneCard({
             <div>
               <dt className="text-xs text-muted-foreground">Shopper tracking</dt>
               <dd className="pt-0.5">
-                <Badge tone="green" size="md">
-                  Active
+                <Badge tone={syncRunning ? "neutral" : "green"} size="md">
+                  {syncRunning ? "Syncing" : "Active"}
                 </Badge>
               </dd>
             </div>
           </dl>
+        </CardContent>
+      </Card>
+
+      <Card className={cn("rounded-2xl shadow-sm", tag !== "on" && "border-foreground")}>
+        <CardContent className="flex flex-col gap-6 p-8">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-base font-semibold tracking-tight text-foreground">
+                {tag !== "on"
+                  ? "Turn on Wingify Commerce in your theme"
+                  : firstSync
+                    ? "Saved in your theme"
+                    : "Live on your storefront"}
+              </p>
+              <Badge tone={tag === "on" && !firstSync ? "green" : "amber"} size="sm">
+                {tag !== "on" ? "Required" : waitingOnSync ? "Turns on after sync" : "Live"}
+              </Badge>
+            </div>
+            {tag !== "on" ? (
+              <p className="text-sm text-muted-foreground">
+                One step in Shopify, about a minute. Search and recommendations don't work without it.
+              </p>
+            ) : null}
+          </div>
+          <ThemeEmbedSetup tag={tag} onTagChange={setTag} firstSync={firstSync} />
         </CardContent>
       </Card>
 
@@ -959,7 +988,7 @@ function DoneCard({
               </div>
               <p className="text-sm text-muted-foreground">
                 {firstSync
-                  ? `${CATALOG.products.toLocaleString()} products and ${CATALOG.attributes} attributes. The first sync usually takes about ${CATALOG.typicalMinutes} minutes. ${TIMING_COPY}`
+                  ? "When it finishes, search and recommendations switch on for your shoppers. The time left gets more accurate as the sync goes."
                   : syncRunning
                   ? "Your catalog is already in Wingify Commerce, so only changes sync. This usually takes a few minutes."
                   : "Your full catalog is in Wingify Commerce. Changes sync on their own within minutes. Sync again if you need an update right away."}
@@ -997,46 +1026,6 @@ function DoneCard({
                 <Switch id="notify-done" checked={notify} onCheckedChange={setNotify} />
               </div>
             </>
-          ) : null}
-        </CardContent>
-      </Card>
-
-      <Card className="rounded-2xl shadow-sm">
-        <CardContent className="flex flex-wrap items-center justify-between gap-5 p-8">
-          <div className="min-w-0 max-w-md space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-medium text-foreground">
-                {tag === "on" && !firstSync
-                  ? "Live on your storefront"
-                  : firstSync
-                    ? "While you wait: get your storefront ready"
-                    : "Last step: make it live on your storefront"}
-              </p>
-              <Badge tone={tag === "on" && !firstSync ? "green" : "amber"} size="sm">
-                {tag !== "on" ? "Not live yet" : waitingOnSync ? "Turns on after sync" : "Live"}
-              </Badge>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {tag === "on"
-                ? waitingOnSync
-                  ? "Published. The block stays hidden from shoppers until the sync finishes, then switches on by itself."
-                  : "Shoppers now see Wingify search and recommendations on every page."
-                : tag === "opened"
-                  ? "In the theme editor, press Save. Then come back and confirm."
-                  : firstSync
-                    ? "Publish the Wingify Commerce block now. Shoppers won't see it until your catalog is ready, so nobody sees half a catalog."
-                    : "We've added the Wingify Commerce block to your theme. Open the theme editor and press Save to publish it."}
-            </p>
-          </div>
-          {tag === "off" ? (
-            <Button variant="outline" className="gap-1.5" onClick={() => setTag("opened")}>
-              Open theme editor
-              <ExternalLink className="size-4" strokeWidth={1.75} aria-hidden />
-            </Button>
-          ) : tag === "opened" ? (
-            <Button variant="outline" onClick={() => setTag("on")}>
-              I've saved my theme
-            </Button>
           ) : null}
         </CardContent>
       </Card>

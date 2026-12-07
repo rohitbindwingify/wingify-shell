@@ -62,7 +62,7 @@ export const SETUP_STEPS = [
     id: "sync",
     label: "Sync your catalog",
     done: "48,600 products synced",
-    eta: "Usually about 40 minutes. Can take anywhere from 20 minutes to 3 hours.",
+    eta: "20 minutes to 3 hours, depending on catalog size",
   },
 ] as const;
 
