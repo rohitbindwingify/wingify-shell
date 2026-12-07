@@ -18,6 +18,10 @@ import AppLayout from "../components/layout/AppLayout";
 import DetailShell from "../components/layout/DetailShell";
 import DrillInShell from "../components/layout/DrillInShell";
 import RootChrome from "../components/layout/RootChrome";
+import ShopifyAppPage from "../pages/shopify-app/ShopifyAppPage";
+import ShopifyMarketplacePage from "../pages/shopify-app/MarketplacePage";
+import ShopifyAdminHomePage from "../pages/shopify-app/AdminHomePage";
+import ShopifyInstallPage from "../pages/shopify-app/InstallPage";
 import PlaceholderPage from "../pages/PlaceholderPage";
 import WebExperimentation from "../pages/WebExperimentation";
 import ConfigPage from "../pages/config/ConfigPage";
@@ -501,6 +505,14 @@ const integrationDetailRoute: RouteObject = {
 };
 
 export const router = createBrowserRouter([
+  // Standalone prototype: Wingify Commerce onboarding as it appears inside a
+  // Shopify store admin. Outside RootChrome so no Wingify chrome, banners or
+  // intro modals render.
+  { path: "/shopify-app", element: <Navigate to="/shopify-app/admin" replace /> },
+  { path: "/shopify-app/admin", element: <ShopifyAdminHomePage /> },
+  { path: "/shopify-app/marketplace", element: <ShopifyMarketplacePage /> },
+  { path: "/shopify-app/install", element: <ShopifyInstallPage /> },
+  { path: "/shopify-app/wingify-commerce", element: <ShopifyAppPage /> },
   {
     element: <RootChrome />,
     children: [
