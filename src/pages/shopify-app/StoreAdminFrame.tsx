@@ -1,20 +1,24 @@
 // @summary Generic, unbranded store-admin frame for the Shopify app prototype.
-// `appInstalled` controls whether Wingify Commerce appears under Apps.
+// Layout follows the reference admin: dark sidebar with search, nav, Sales channels,
+// an "Apps ›" entry that opens the Apps search, and the store chip at the bottom.
 import type { ReactNode } from "react";
 import {
   BarChart3,
   Bell,
+  Bot,
+  ChevronRight,
+  CreditCard,
   FileText,
   Globe,
   Home,
-  LayoutGrid,
-  Megaphone,
   Monitor,
   Package,
+  PanelLeft,
   Percent,
   Search,
   Settings,
   ShoppingCart,
+  TrendingUp,
   Users,
 } from "@/components/icons/protoLucide";
 import { cn } from "@/lib/utils";
@@ -29,108 +33,159 @@ const NAV_ICONS: Record<(typeof STORE_ADMIN_NAV)[number], typeof Home> = {
   Orders: ShoppingCart,
   Products: Package,
   Customers: Users,
-  Marketing: Megaphone,
+  Growth: TrendingUp,
   Discounts: Percent,
   Content: FileText,
   Markets: Globe,
+  Finance: CreditCard,
   Analytics: BarChart3,
+};
+
+const CHANNEL_ICONS: Record<(typeof STORE_ADMIN_CHANNELS)[number], typeof Home> = {
+  "Online Store": Monitor,
+  Agentic: Bot,
 };
 
 function AdminNavItem({
   label,
   icon: Icon,
   active,
-  mark,
+  bird,
+  onClick,
 }: {
   label: string;
   icon?: typeof Home;
   active?: boolean;
-  mark?: string;
+  bird?: boolean;
+  onClick?: () => void;
 }) {
   return (
-    <div
+    <button
+      type="button"
+      onClick={onClick}
       className={cn(
-        "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px]",
-        active ? "bg-background/15 font-medium text-background" : "text-background/75"
+        "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors",
+        active
+          ? "bg-background/15 font-medium text-background"
+          : "text-background/80 hover:bg-background/10"
       )}
     >
-      {mark ? (
+      {bird ? (
         <img src="/wingify-logo-dark.svg" alt="" className="size-4" />
       ) : Icon ? (
         <Icon className="size-4" strokeWidth={1.75} aria-hidden />
       ) : null}
       {label}
-    </div>
+    </button>
+  );
+}
+
+function SectionLabel({
+  children,
+  onClick,
+  focused,
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  focused?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "mt-5 flex w-fit items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-background/55 transition-colors hover:text-background",
+        focused && "ring-1 ring-background/60 text-background"
+      )}
+    >
+      {children}
+      <ChevronRight className="size-3" strokeWidth={2} aria-hidden />
+    </button>
   );
 }
 
 export default function StoreAdminFrame({
   appInstalled,
   appActive = appInstalled,
+  homeActive = false,
+  appsFocused = false,
+  onAppsClick,
   title,
   children,
 }: {
   appInstalled: boolean;
   appActive?: boolean;
+  homeActive?: boolean;
+  /** Highlights "Apps ›" (e.g. while its search is open). */
+  appsFocused?: boolean;
+  onAppsClick?: () => void;
   /** Title strip above the content (the embedded app's bar). */
   title?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-foreground">
-      <header className="flex h-12 shrink-0 items-center justify-between gap-4 bg-foreground px-4">
-        <div className="flex w-56 items-center gap-2">
+    <div className="flex h-screen overflow-hidden bg-foreground">
+      <aside className="flex w-64 shrink-0 flex-col px-3 pb-3 pt-4">
+        <div className="mb-4 flex items-center justify-between px-1.5">
           <span className="flex size-7 items-center justify-center rounded-md bg-background/15 text-xs font-semibold text-background">
             S
           </span>
-          <span className="text-sm font-medium text-background">Store admin</span>
+          <PanelLeft className="size-4 text-background/60" strokeWidth={1.75} aria-hidden />
         </div>
-        <div className="flex h-8 w-full max-w-md items-center gap-2 rounded-md bg-background/10 px-3 text-[13px] text-background/60">
-          <Search className="size-3.5" strokeWidth={1.75} aria-hidden />
-          Search
-        </div>
-        <div className="flex w-56 items-center justify-end gap-3">
-          <Bell className="size-4 text-background/75" strokeWidth={1.75} aria-hidden />
-          <span className="flex items-center gap-2 rounded-md bg-background/10 px-2 py-1 text-[13px] text-background">
-            <span className="flex size-5 items-center justify-center rounded bg-background/20 text-[10px] font-semibold">
+        <button
+          type="button"
+          onClick={onAppsClick}
+          className="mb-4 flex h-9 items-center gap-2 rounded-lg bg-background/10 px-3 text-sm text-background/55"
+        >
+          <Search className="size-4" strokeWidth={1.75} aria-hidden />
+          <span className="flex-1 text-left">Search</span>
+          <span className="text-xs">⌘K</span>
+        </button>
+
+        <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto" aria-label="Store admin">
+          {STORE_ADMIN_NAV.map((label) => (
+            <AdminNavItem
+              key={label}
+              label={label}
+              icon={NAV_ICONS[label]}
+              active={label === "Home" && homeActive}
+            />
+          ))}
+          <SectionLabel>Sales channels</SectionLabel>
+          {STORE_ADMIN_CHANNELS.map((label) => (
+            <AdminNavItem key={label} label={label} icon={CHANNEL_ICONS[label]} />
+          ))}
+          <SectionLabel onClick={onAppsClick} focused={appsFocused}>
+            Apps
+          </SectionLabel>
+          {appInstalled ? (
+            <AdminNavItem label="Wingify Commerce" bird active={appActive} />
+          ) : null}
+        </nav>
+
+        <div className="flex flex-col gap-1 pt-3">
+          <AdminNavItem label="Settings" icon={Settings} />
+          <div className="flex items-center gap-2 px-2.5 py-1.5 text-sm text-background">
+            <span className="flex size-5 items-center justify-center rounded bg-background/20 text-[9px] font-semibold">
               TS
             </span>
-            {SHOPIFY_STORE.name}
-          </span>
+            <span className="truncate">{SHOPIFY_STORE.name}</span>
+            <span className="rounded bg-background/15 px-1.5 text-[11px] text-background/70">
+              dev
+            </span>
+            <Bell className="ml-auto size-4 text-background/60" strokeWidth={1.75} aria-hidden />
+          </div>
         </div>
-      </header>
-      <div className="flex min-h-0 flex-1">
-        <aside className="flex w-60 shrink-0 flex-col bg-foreground px-3 pb-4 pt-3">
-          <nav className="flex flex-1 flex-col gap-0.5" aria-label="Store admin">
-            {STORE_ADMIN_NAV.map((label) => (
-              <AdminNavItem key={label} label={label} icon={NAV_ICONS[label]} />
-            ))}
-            <p className="mt-5 px-2.5 pb-1 text-[11px] font-medium text-background/50">
-              Sales channels
-            </p>
-            {STORE_ADMIN_CHANNELS.map((label) => (
-              <AdminNavItem key={label} label={label} icon={Monitor} />
-            ))}
-            <p className="mt-5 px-2.5 pb-1 text-[11px] font-medium text-background/50">
-              Apps
-            </p>
-            {appInstalled ? (
-              <AdminNavItem label="Wingify Commerce" mark="bird" active={appActive} />
-            ) : (
-              <AdminNavItem label="Add apps" icon={LayoutGrid} active={appActive} />
-            )}
-          </nav>
-          <AdminNavItem label="Settings" icon={Settings} />
-        </aside>
-        <main className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-tl-xl bg-muted">
-          {title ? (
-            <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-border bg-background px-5">
-              {title}
-            </div>
-          ) : null}
-          <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
-        </main>
-      </div>
+      </aside>
+
+      <main className="my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-background">
+        {title ? (
+          <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-border bg-background px-5">
+            {title}
+          </div>
+        ) : null}
+        <div className="min-h-0 flex-1 overflow-y-auto bg-muted/40">{children}</div>
+      </main>
     </div>
   );
 }
@@ -146,6 +201,21 @@ export function AppMark({ className }: { className?: string }) {
       )}
     >
       <img src="/wingify-logo.svg" alt="" className="size-[72%]" />
+    </span>
+  );
+}
+
+/** Neutral monogram tile for other (non-Wingify) apps. */
+export function OtherAppMark({ initials, className }: { initials: string; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-[11px] font-semibold text-muted-foreground",
+        className
+      )}
+    >
+      {initials}
     </span>
   );
 }

@@ -91,27 +91,87 @@ export const STORE_ADMIN_NAV = [
   "Orders",
   "Products",
   "Customers",
-  "Marketing",
+  "Growth",
   "Discounts",
   "Content",
   "Markets",
+  "Finance",
   "Analytics",
 ] as const;
 
-export const STORE_ADMIN_CHANNELS = ["Online Store", "Point of Sale"] as const;
+export const STORE_ADMIN_CHANNELS = ["Online Store", "Agentic"] as const;
 
 /** Prototype journey stages, each with its own URL. */
 export const SHOPIFY_PROTO_STAGES = [
-  { label: "Marketplace", path: "/shopify-app/marketplace" },
+  { label: "Store admin", path: "/shopify-app/admin" },
+  { label: "App Store", path: "/shopify-app/marketplace" },
   { label: "Install", path: "/shopify-app/install" },
   { label: "App", path: SHOPIFY_APP_PATH },
 ] as const;
 
-/** Dummy marketplace listing for Wingify Commerce. */
+/** Apps the store already has (shown in the Apps search before typing). */
+export const INSTALLED_APPS = [{ name: "Review Collector", initials: "RC" }];
+
+/** Results in the Apps search. Prototype data: names, ratings and plans are samples. */
+export const APP_SEARCH_RESULTS = [
+  {
+    id: "wingify-commerce",
+    name: "Wingify Commerce",
+    rating: "4.8",
+    plan: "Free plan available",
+    keywords: "wingify commerce search merchandising recommendations ab testing personalization",
+  },
+  {
+    id: "split-lab",
+    name: "Split Lab A/B Testing",
+    initials: "SL",
+    rating: "4.6",
+    plan: "Free plan available",
+    keywords: "split lab ab testing experiments",
+  },
+  {
+    id: "smart-search",
+    name: "Smart Product Search",
+    initials: "SP",
+    rating: "4.5",
+    plan: "Paid plan available",
+    keywords: "smart product search filters",
+  },
+  {
+    id: "upsell-kit",
+    name: "Upsell Kit Recommendations",
+    initials: "UK",
+    rating: "4.4",
+    plan: "Free plan available",
+    keywords: "upsell kit recommendations cross sell",
+  },
+];
+
+/** Dummy marketplace listing for Wingify Commerce. Ratings and reviews are samples. */
 export const MARKETPLACE_LISTING = {
   tagline: "Search, merchandising and recommendations that learn from your shoppers.",
+  headline: "Turn browsing into buying with search and recommendations that learn from every visit.",
+  description:
+    "Wingify Commerce syncs your catalog and storefront events, then powers typo-tolerant search, merchandising rules and product recommendations on your theme. Connect your Wingify account once — there are no keys to copy and nothing to code. Results update as shoppers browse, and every block can be A/B tested from Wingify.",
+  bullets: [
+    "Search and filters ranked by what converts in your store",
+    "Boost, bury and pin products across collections without theme edits",
+    "“Frequently bought together” and “You may also like” blocks on any page",
+  ],
   developer: "Wingify",
-  pricing: "Free to install · paid plans from your Wingify contract",
+  pricing: "Free to install",
+  popular: "Works with any Online Store 2.0 theme",
+  rating: "4.8",
+  reviewCount: 126,
+  ratingBreakdown: [
+    { stars: 5, count: 108 },
+    { stars: 4, count: 12 },
+    { stars: 3, count: 4 },
+    { stars: 2, count: 1 },
+    { stars: 1, count: 1 },
+  ],
+  languages: "English",
+  worksWith: "Store admin, Online Store, Theme app blocks",
   categories: ["Search and discovery", "Product recommendations"],
   highlights: [
     "Works with your current theme",
@@ -133,6 +193,37 @@ export const MARKETPLACE_LISTING = {
     },
   ],
   screenshots: ["Search results", "Merchandising rules", "Recommendation blocks"],
+  plans: [
+    { name: "Free", price: "Free", body: "Install, connect and sync your catalog." },
+    {
+      name: "Growth",
+      price: "Included in your Wingify plan",
+      body: "Search, merchandising and recommendations on your storefront.",
+    },
+  ],
+  reviews: [
+    {
+      store: "Harbour Supply Co.",
+      country: "United States",
+      usage: "About 2 months using the app",
+      date: "November 21, 2026",
+      text: "Setup took a minute and search results got noticeably better the first week.",
+    },
+    {
+      store: "Maison Lune",
+      country: "France",
+      usage: "5 months using the app",
+      date: "November 4, 2026",
+      text: "Les recommandations sur la fiche produit ont fait monter notre panier moyen.",
+    },
+    {
+      store: "Kora Living",
+      country: "India",
+      usage: "3 weeks using the app",
+      date: "October 30, 2026",
+      text: "Pinning products in collections without touching the theme saves us hours.",
+    },
+  ],
 };
 
 /** What the app asks for at install time, in plain words. */

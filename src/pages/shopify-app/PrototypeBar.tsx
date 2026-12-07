@@ -20,14 +20,20 @@ export default function PrototypeBar({
   scenario,
   onScenario,
   onRestart,
+  hint,
 }: {
   scenario?: ConnectScenario;
   onScenario?: (s: ConnectScenario) => void;
   onRestart?: () => void;
+  /** One-line instruction for whoever is clicking through the prototype. */
+  hint?: string;
 }) {
   const { pathname } = useLocation();
   return (
-    <div className="fixed bottom-5 right-5 z-40 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-background px-4 py-3 shadow-lg">
+    <div className="fixed bottom-5 right-5 z-40 flex max-w-[calc(100vw-2.5rem)] flex-wrap items-center gap-3 rounded-xl border border-border bg-background px-4 py-3 shadow-lg">
+      {hint ? (
+        <p className="w-full text-xs text-muted-foreground">{hint}</p>
+      ) : null}
       <span className="text-xs font-medium text-muted-foreground">Prototype</span>
       <nav className="flex items-center gap-1" aria-label="Prototype stages">
         {SHOPIFY_PROTO_STAGES.map((s, i) => (
