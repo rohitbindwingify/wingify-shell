@@ -98,18 +98,15 @@ type StepModel = {
 const STEP_COPY = [
   {
     title: "Log in",
-    time: "10 seconds",
     preview: "Log in with your Wingify Commerce account. Nothing to copy or type.",
   },
   {
     title: "Pick your site",
-    time: "5 seconds",
     preview: "Choose the Wingify Commerce site for this store. We suggest the one that matches your domain.",
   },
   {
     title: "Automatic setup",
-    time: "20 min to 3 hours",
-    preview: "We link the store, add tracking and sync your catalog. The sync usually takes about 40 minutes and can take up to 3 hours. It runs in the background, so you can leave and come back.",
+    preview: "We link the store, add tracking and sync your catalog. It runs in the background, so you can leave and come back.",
   },
 ] as const;
 
@@ -173,12 +170,7 @@ function TimelineStep({
           </p>
           {state === "done" ? (
             <span className="text-xs text-muted-foreground">Done</span>
-          ) : (
-            <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Clock className="size-3.5" strokeWidth={1.75} aria-hidden />
-              {copy.time}
-            </span>
-          )}
+          ) : null}
         </div>
 
         {state === "done" && summary ? (
