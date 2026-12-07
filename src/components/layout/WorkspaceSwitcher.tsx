@@ -510,11 +510,13 @@ function InternalAccountsMenu({
               }}
               className={cn(
                 menuItemClass,
+                "items-start",
                 a.accountId === viewingId && "bg-[var(--neutral-50)]"
               )}
             >
+              {/* Top-aligned so the icon sits on the name line, not between name and meta. */}
               <Building2
-                className="h-4 w-4 shrink-0 text-muted-foreground"
+                className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
                 strokeWidth={1.75}
                 aria-hidden
               />
@@ -531,7 +533,7 @@ function InternalAccountsMenu({
                   {meta(a)}
                 </span>
               </span>
-              <WorkspaceIdBadge accountId={a.accountId} />
+              <WorkspaceIdBadge accountId={a.accountId} className="self-center" />
             </DropdownMenu.Item>
           ))
         )}
