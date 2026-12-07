@@ -328,6 +328,9 @@ function WorkspaceItems({
 }
 
 type AccountSort = "recent" | "top";
+/** Accounts list (and search results) shows only the top few under the chosen sort. */
+const ACCOUNT_LIMIT = 5;
+
 const SORT_LABEL: Record<AccountSort, string> = {
   recent: "Recent",
   top: "Most visited",
@@ -357,7 +360,7 @@ function InternalAccountsMenu({
   }, []);
 
   const q = query.trim().toLowerCase();
-  // Every account is listed; the sort decides order. Visited accounts lead for
+  // Top ACCOUNT_LIMIT accounts under the sort. Visited accounts lead for
   // Recent / Most visited, the never-visited ones follow A–Z.
   const rows = useMemo(() => {
     const idQ = q.replace(/^#/, "");
@@ -377,7 +380,7 @@ function InternalAccountsMenu({
       return sort === "recent"
         ? vb.lastVisitedAt - va.lastVisitedAt
         : vb.count - va.count || byName(a, b);
-    });
+    }).slice(0, ACCOUNT_LIMIT);
   }, [q, sort, visits]);
 
   const workspaces = useMemo(
@@ -455,7 +458,7 @@ function InternalAccountsMenu({
       {/* One scroll: all accounts (sorted via the label's menu), then my workspaces. */}
       <div ref={listRef} className="max-h-[440px] overflow-y-auto pb-1">
         <div className="flex items-center justify-between pr-1.5">
-          <div className={menuLabelClass}>Accounts · {rows.length}</div>
+          <div className={menuLabelClass}>Accounts</div>
           <DropdownMenu.Sub>
             <DropdownMenu.SubTrigger
               aria-label={`Sort accounts: ${SORT_LABEL[sort]}`}
