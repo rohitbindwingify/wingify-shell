@@ -55,9 +55,9 @@ export const COMMERCE_SITES: CommerceSite[] = [
 
 /** The automatic setup the app runs once the store is linked. */
 export const SETUP_STEPS = [
-  { id: "link", label: "Link store to site", done: "Linked to {site}" },
-  { id: "token", label: "Issue Commerce token", done: "Token stored on the server" },
-  { id: "pixel", label: "Turn on event tracking", done: "Page, product and purchase events" },
+  { id: "link", label: "Link your store to the site", done: "Linked to {site}" },
+  { id: "token", label: "Secure the connection", done: "Secure connection created" },
+  { id: "pixel", label: "Turn on shopper tracking", done: "Tracking page views, product views and purchases" },
   { id: "sync", label: "Sync your catalog", done: "1,248 products synced", eta: "Takes about 5 minutes" },
 ] as const;
 
@@ -77,9 +77,9 @@ export const SCENARIOS: { value: ConnectScenario; label: string }[] = [
 ];
 
 export const CONNECT_ERROR = {
-  title: "We couldn't reach Wingify Commerce",
-  cause: "The Commerce service didn't answer while issuing your token.",
-  action: "This is usually temporary. Retry, and the steps already done are kept.",
+  title: "Wingify Commerce didn't respond",
+  cause: "We couldn't secure the connection between your store and Wingify Commerce.",
+  action: "This is usually temporary. Retry and we'll pick up where we left off. Nothing is lost.",
   code: "MERCH_API_UNREACHABLE",
 };
 
@@ -161,7 +161,7 @@ export const MARKETPLACE_LISTING = {
   ],
   developer: "Wingify",
   pricing: "Free to install",
-  popular: "Works with any Online Store 2.0 theme",
+  popular: "Fashion and luxury stores",
   rating: "4.8",
   reviewCount: 126,
   ratingBreakdown: [

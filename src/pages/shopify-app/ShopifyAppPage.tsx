@@ -102,12 +102,18 @@ export default function ShopifyAppPage() {
             <AppMark className="size-14 rounded-2xl shadow-sm" />
             <div className="min-w-0 space-y-1">
               <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-foreground">
-                {connected ? "Wingify Commerce" : "Welcome to Wingify Commerce"}
+                {connected
+                  ? "Wingify Commerce"
+                  : scenario === "reinstall"
+                    ? "Welcome back to Wingify Commerce"
+                    : "Welcome to Wingify Commerce"}
               </h1>
               <p className="text-sm text-muted-foreground">
                 {connected
                   ? `Search, merchandising and recommendations for ${SHOPIFY_STORE.name}.`
-                  : `Connect ${SHOPIFY_STORE.name} in three short steps. Setup then runs by itself in about 5 minutes.`}
+                  : scenario === "reinstall"
+                    ? `${SHOPIFY_STORE.name} was connected before, so we're reconnecting it for you.`
+                    : `Connect ${SHOPIFY_STORE.name} in three short steps. Setup then runs by itself in about 5 minutes.`}
               </p>
             </div>
           </header>

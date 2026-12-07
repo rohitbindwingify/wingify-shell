@@ -257,8 +257,8 @@ function DetectingCard({ reinstall }: { reinstall: boolean }) {
           <Spinner />
           <p className="text-sm text-foreground">
             {reinstall
-              ? "Found an earlier link for this store. Reconnecting…"
-              : `Checking ${SHOPIFY_STORE.domain}…`}
+              ? `Welcome back. Reconnecting ${SHOPIFY_STORE.name}…`
+              : `Getting things ready for ${SHOPIFY_STORE.name}…`}
           </p>
         </div>
         <div className="space-y-3" aria-hidden>
@@ -364,7 +364,7 @@ function LoginDialog({
               Log in to Wingify Commerce
             </DialogTitle>
             <DialogDescription>
-              You'll come straight back to your store. Nothing else to open.
+              Use the account you already use for Wingify. You'll come straight back here.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -385,7 +385,6 @@ function LoginDialog({
                 id="login-password"
                 type="password"
                 autoComplete="current-password"
-                placeholder="Any value works in this prototype"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={busy}
@@ -397,14 +396,22 @@ function LoginDialog({
               {busy ? <Spinner className="text-current" /> : null}
               {busy ? "Logging in…" : "Log in"}
             </Button>
+            <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden>
+              <span className="h-px flex-1 bg-border" />
+              or
+              <span className="h-px flex-1 bg-border" />
+            </div>
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               className="w-full"
               disabled={busy}
               onClick={() => setBusy(true)}
             >
               Log in with SSO
+            </Button>
+            <Button type="button" variant="link" className="h-auto self-center p-0 text-xs text-muted-foreground">
+              Forgot password?
             </Button>
           </div>
         </form>
@@ -527,10 +534,12 @@ function ChooseCard({
 function RequestCard({
   empty,
   onBack,
+  onSwitchAccount,
   onSent,
 }: {
   empty: boolean;
   onBack: () => void;
+  onSwitchAccount: () => void;
   onSent: (email: string) => void;
 }) {
   const [email, setEmail] = useState(SHOPIFY_STORE.ownerEmail);
@@ -556,8 +565,8 @@ function RequestCard({
           </h2>
           <p className="max-w-lg text-sm text-muted-foreground">
             {empty
-              ? `${SIGNED_IN_AS} has no site with Wingify Commerce turned on. Ask our team to set one up. It usually takes a business day.`
-              : "Tell us where to reach you and we'll set up Wingify Commerce for this store. You'll connect it here in one click afterwards."}
+              ? `${SIGNED_IN_AS} doesn't have a site with Wingify Commerce turned on yet. Ask our team to set one up, usually within one business day. Or log in with a different account.`
+              : `Tell us where to reach you. Our team will set up Wingify Commerce for ${SHOPIFY_STORE.name}, usually within one business day. Then you connect here in one click.`}
           </p>
         </div>
         <div className="w-full max-w-sm space-y-2">
@@ -579,7 +588,11 @@ function RequestCard({
             {sending ? <Spinner className="text-current" /> : null}
             {sending ? "Sending request…" : "Request access"}
           </Button>
-          {empty ? null : (
+          {empty ? (
+            <Button variant="ghost" onClick={onSwitchAccount} disabled={sending}>
+              Use a different account
+            </Button>
+          ) : (
             <Button variant="ghost" onClick={onBack} disabled={sending}>
               Back
             </Button>
@@ -590,7 +603,22 @@ function RequestCard({
   );
 }
 
-function RequestedCard({ email, onCheck }: { email: string; onCheck: () => void }) {
+function RequestedCard({
+  email,
+  loggedIn,
+  onCheck,
+}: {
+  email: string;
+  loggedIn: boolean;
+  onCheck: () => void;
+}) {
+  const [checking, setChecking] = useState(false);
+  useEffect(() => {
+    if (!checking) return;
+    const t = window.setTimeout(onCheck, 900);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checking]);
   return (
     <Card className="rounded-2xl shadow-sm">
       <CardContent className="flex flex-col items-start gap-6 p-8">
@@ -602,13 +630,18 @@ function RequestedCard({ email, onCheck }: { email: string; onCheck: () => void 
           <h2 className="text-lg font-semibold text-foreground">Request sent</h2>
           <p className="max-w-lg text-sm text-muted-foreground">
             We'll email {email} when your access is ready, usually within one
-            business day. Then come back to this app: log in once and the store
-            connects.
+            business day. Then come back to this app and{" "}
+            {loggedIn ? "pick your site." : "log in. The store connects in one click."}
           </p>
         </div>
-        <Button variant="outline" onClick={onCheck} className="gap-1.5">
-          <RefreshCw className="size-4" strokeWidth={1.75} aria-hidden />
-          Check again
+        <Button
+          variant="outline"
+          onClick={() => setChecking(true)}
+          disabled={checking}
+          className="gap-1.5"
+        >
+          <RefreshCw className={cn("size-4", checking && "animate-spin")} strokeWidth={1.75} aria-hidden />
+          {checking ? "Checking…" : "Check again"}
         </Button>
       </CardContent>
     </Card>
@@ -660,12 +693,18 @@ function SetupCard({
         <div className="flex items-start justify-between gap-6">
           <div className="space-y-2">
             <CardTitle className="text-xl tracking-tight">
-              {reinstall ? `Reconnecting to ${site.name}` : `Setting up ${site.name}`}
+              {failed
+                ? "Setup paused"
+                : reinstall
+                  ? `Reconnecting to ${site.name}`
+                  : `Setting up ${site.name}`}
             </CardTitle>
             <CardDescription className="leading-relaxed">
-              {reinstall
-                ? "This store was connected before, so there's no login and nothing to pick."
-                : "Takes about 5 minutes, mostly the catalog sync. It runs by itself, so you can leave this page and come back."}
+              {failed
+                ? "One step needs a retry. Everything done so far is kept."
+                : reinstall
+                  ? "This store was connected before, so there's no login and nothing to pick."
+                  : "Takes about 5 minutes, mostly the catalog sync. It runs by itself, so you can leave this page and come back."}
             </CardDescription>
           </div>
           <span className="shrink-0 pt-1 text-sm font-medium tabular-nums text-foreground">
@@ -687,6 +726,30 @@ function SetupCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-6 p-8 pt-0">
+        {failed ? (
+          <div role="alert" className="space-y-4 rounded-xl border border-border bg-muted/40 p-5">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="cherry" size="md">
+                  Needs a retry
+                </Badge>
+                <p className="text-sm font-medium text-foreground">{CONNECT_ERROR.title}</p>
+              </div>
+              <p className="text-sm text-muted-foreground">{CONNECT_ERROR.cause}</p>
+              <p className="text-sm text-muted-foreground">{CONNECT_ERROR.action}</p>
+              <p className="font-mono text-xs text-muted-foreground">
+                Error code: {CONNECT_ERROR.code}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button onClick={onRetry} className="gap-1.5">
+                <RefreshCw className="size-4" strokeWidth={1.75} aria-hidden />
+                Retry setup
+              </Button>
+              <Button variant="ghost">Contact support</Button>
+            </div>
+          </div>
+        ) : null}
         <ol className="space-y-1" aria-live="polite">
           {SETUP_STEPS.map((step, i) => {
             const state =
@@ -709,6 +772,8 @@ function SetupCard({
                     <p className="text-xs text-muted-foreground">
                       {step.done.replace("{site}", site.name)}
                     </p>
+                  ) : state === "failed" ? (
+                    <p className="text-xs text-muted-foreground">Paused at this step</p>
                   ) : "eta" in step ? (
                     <p className="text-xs text-muted-foreground">
                       {state === "running" ? `Syncing 1,248 products. ${step.eta}.` : step.eta}
@@ -720,30 +785,6 @@ function SetupCard({
           })}
         </ol>
 
-        {failed ? (
-          <div role="alert" className="space-y-4 rounded-xl border border-border bg-muted/40 p-5">
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="cherry" size="md">
-                  Setup paused
-                </Badge>
-                <p className="text-sm font-medium text-foreground">{CONNECT_ERROR.title}</p>
-              </div>
-              <p className="text-sm text-muted-foreground">{CONNECT_ERROR.cause}</p>
-              <p className="text-sm text-muted-foreground">{CONNECT_ERROR.action}</p>
-              <p className="font-mono text-xs text-muted-foreground">
-                Code: {CONNECT_ERROR.code}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button onClick={onRetry} className="gap-1.5">
-                <RefreshCw className="size-4" strokeWidth={1.75} aria-hidden />
-                Retry
-              </Button>
-              <Button variant="ghost">Contact support</Button>
-            </div>
-          </div>
-        ) : null}
       </CardContent>
     </Card>
   );
@@ -761,8 +802,8 @@ function DoneCard({ site }: { site: CommerceSite }) {
               {SHOPIFY_STORE.name} is connected
             </h2>
             <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
-              Products and storefront events now flow to Wingify Commerce on
-              their own. Reinstalling the app reconnects it automatically.
+              Your products and shopper activity now flow to Wingify Commerce
+              on their own. One last step below makes it live for shoppers.
             </p>
           </div>
           <ConnectionVisual linked siteName={`${site.name} · Site ID ${site.siteId}`} />
@@ -795,16 +836,18 @@ function DoneCard({ site }: { site: CommerceSite }) {
           <div className="min-w-0 max-w-md space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-medium text-foreground">
-                {tag === "on" ? "Storefront tag is on" : "One thing left: turn on the storefront tag"}
+                {tag === "on" ? "Live on your storefront" : "Last step: make it live on your storefront"}
               </p>
               <Badge tone={tag === "on" ? "green" : "amber"} size="sm">
-                {tag === "on" ? "On" : "Needs one Save"}
+                {tag === "on" ? "Live" : "Not live yet"}
               </Badge>
             </div>
             <p className="text-sm text-muted-foreground">
               {tag === "on"
-                ? "Search and recommendations can now show on every storefront page."
-                : "We've switched the Wingify Commerce block on in your theme. The store only applies it after you press Save in the theme editor."}
+                ? "Shoppers now see Wingify search and recommendations on every page."
+                : tag === "opened"
+                  ? "In the theme editor, press Save. Then come back and confirm."
+                  : "We've added the Wingify Commerce block to your theme. Open the theme editor and press Save to publish it."}
             </p>
           </div>
           {tag === "off" ? (
@@ -814,7 +857,7 @@ function DoneCard({ site }: { site: CommerceSite }) {
             </Button>
           ) : tag === "opened" ? (
             <Button variant="outline" onClick={() => setTag("on")}>
-              I've pressed Save
+              I've saved my theme
             </Button>
           ) : null}
         </CardContent>
@@ -909,6 +952,10 @@ export default function ConnectFlow({
     <RequestCard
       empty={scenario === "no-sites" && !accessGranted && loggedIn}
       onBack={() => setPhase(loggedIn ? "choose" : "login")}
+      onSwitchAccount={() => {
+        setLoggedIn(false);
+        setPhase("login");
+      }}
       onSent={(email) => {
         setRequestEmail(email);
         setPhase("requested");
@@ -918,6 +965,7 @@ export default function ConnectFlow({
   const requestedCard = (
     <RequestedCard
       email={requestEmail}
+      loggedIn={loggedIn}
       onCheck={() => {
         // Prototype: access has been granted by the time the merchant checks.
         setAccessGranted(true);

@@ -120,7 +120,7 @@ export default function MarketplacePage() {
               <Separator />
               <dl className="flex flex-col gap-5">
                 <Fact label="Pricing">{L.pricing}</Fact>
-                <Fact label="Popular with stores like yours">
+                <Fact label="Popular with">
                   <span className="flex items-center gap-1.5">
                     <Check className="size-3.5" strokeWidth={2} aria-hidden />
                     {L.popular}
