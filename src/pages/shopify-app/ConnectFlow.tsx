@@ -57,6 +57,8 @@ import { AppMark } from "./StoreAdminFrame";
  *  the prototype runs it in about a minute and shows real-world times. */
 const CATALOG_TOTAL = CATALOG.products;
 
+const TIMING_COPY = "Depending on how many products and attributes you have, it can take anywhere from 20 minutes to 3 hours.";
+
 export type Phase =
   | "detecting"
   | "login"
@@ -100,8 +102,8 @@ const STEP_COPY = [
   },
   {
     title: "Automatic setup",
-    time: "About 30 seconds",
-    preview: "We link the store, add tracking and start your catalog sync. The sync then runs in the background, so nobody has to wait for it.",
+    time: "20 min to 3 hours",
+    preview: "We link the store, add tracking and sync your catalog. The sync usually takes about 40 minutes and can take up to 3 hours. It runs in the background, so you can leave and come back.",
   },
 ] as const;
 
@@ -699,6 +701,11 @@ function SetupCard({
   active,
   failed,
   onRetry,
+  synced,
+  syncRunning,
+  syncStartedAt,
+  syncDoneBy,
+  onContinue,
   onSwitchAccount,
 }: {
   site: CommerceSite;
@@ -706,9 +713,22 @@ function SetupCard({
   active: number;
   failed: boolean;
   onRetry: () => void;
+  synced: number;
+  syncRunning: boolean;
+  syncStartedAt?: number;
+  syncDoneBy?: number;
+  onContinue: () => void;
   onSwitchAccount: () => void;
 }) {
-  const progress = Math.min(1, active / SETUP_STEPS.length);
+  const syncIndex = SETUP_STEPS.findIndex((s) => s.id === "sync");
+  const syncing = active === syncIndex && syncRunning;
+  // The quick steps take seconds; the catalog sync is 20 minutes to 3 hours, so it carries most of the bar.
+  const quickShare = 0.05;
+  const progress =
+    active > syncIndex
+      ? 1
+      : Math.min(active, syncIndex) * quickShare +
+        (active === syncIndex ? (1 - syncIndex * quickShare) * (synced / CATALOG_TOTAL) : 0);
   return (
     <Card className="rounded-2xl shadow-sm">
       <CardHeader className="gap-2 p-8 pb-6">
@@ -717,16 +737,22 @@ function SetupCard({
             <CardTitle className="text-xl tracking-tight">
               {failed
                 ? "Setup paused"
-                : reinstall
+                : syncing
+                  ? `${site.name} is connected. Syncing your catalog`
+                  : reinstall
                   ? `Reconnecting to ${site.name}`
                   : `Setting up ${site.name}`}
             </CardTitle>
             <CardDescription className="leading-relaxed">
               {failed
                 ? "One step needs a retry. Everything done so far is kept."
-                : reinstall
+                : syncing && reinstall
+                  ? "Your catalog is already in Wingify Commerce, so only changes sync. This usually takes a few minutes."
+                  : syncing
+                  ? `The first catalog sync usually takes about 40 minutes. ${TIMING_COPY} It keeps going in the background, so there's no need to wait on this page.`
+                  : reinstall
                   ? "This store was connected before, so there's no login and nothing to pick."
-                  : "Takes about 30 seconds. Your catalog then syncs in the background, so you won't wait for it here."}
+                  : `Linking takes a few seconds. Then the catalog sync usually takes about 40 minutes. ${TIMING_COPY}`}
             </CardDescription>
           </div>
           <span className="shrink-0 pt-1 text-sm font-medium tabular-nums text-foreground">
@@ -796,6 +822,21 @@ function SetupCard({
                     </p>
                   ) : state === "failed" ? (
                     <p className="text-xs text-muted-foreground">Paused at this step</p>
+                  ) : "eta" in step ? (
+                    state === "running" && syncRunning ? (
+                      <div className="mt-3 w-full">
+                        <SyncProgress
+                          synced={synced}
+                          total={CATALOG_TOTAL}
+                          running
+                          startedAt={syncStartedAt}
+                          doneBy={syncDoneBy}
+                          detailed
+                        />
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">{step.eta}</p>
+                    )
                   ) : null}
                 </div>
               </li>
@@ -803,6 +844,18 @@ function SetupCard({
           })}
         </ol>
 
+        {syncing ? (
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-muted/30 p-5">
+            <p className="max-w-md text-sm text-muted-foreground">
+              You can start using the app now, or close it. We'll keep syncing and the
+              catalog fills in as products arrive.
+            </p>
+            <Button onClick={onContinue} className="gap-1.5">
+              Continue while it syncs
+              <ArrowRight className="size-4" strokeWidth={1.75} aria-hidden />
+            </Button>
+          </div>
+        ) : null}
 
         {reinstall && !failed ? (
           <p className="text-sm text-muted-foreground">
@@ -900,7 +953,7 @@ function DoneCard({
               </div>
               <p className="text-sm text-muted-foreground">
                 {firstSync
-                  ? `${CATALOG.products.toLocaleString()} products and ${CATALOG.attributes} attributes. A catalog this size can take up to 3 hours the first time. Most stores finish in about ${CATALOG.typicalMinutes} minutes.`
+                  ? `${CATALOG.products.toLocaleString()} products and ${CATALOG.attributes} attributes. The first sync usually takes about ${CATALOG.typicalMinutes} minutes. ${TIMING_COPY}`
                   : syncRunning
                   ? "Your catalog is already in Wingify Commerce, so only changes sync. This usually takes a few minutes."
                   : "Your full catalog is in Wingify Commerce. From now on only changes sync, usually within minutes."}
@@ -1069,10 +1122,11 @@ export default function ConnectFlow({
       const t = window.setTimeout(() => setPhase("done"), 500);
       return () => window.clearTimeout(t);
     }
-    if (SETUP_STEPS[active].id === "sync" && !syncRunning) {
-      // Setup only starts the sync; it runs on in the background.
+    if (SETUP_STEPS[active].id === "sync") {
+      // The sync step stays open until the catalog is in; "Continue while it syncs" leaves early.
       // Reinstall: most of the catalog is already there, only changes sync.
-      startSync(reinstall ? Math.round(CATALOG_TOTAL * 0.85) : 0);
+      if (!syncRunning) startSync(reinstall ? Math.round(CATALOG_TOTAL * 0.85) : 0);
+      return;
     }
     const t = window.setTimeout(
       () => {
@@ -1101,6 +1155,7 @@ export default function ConnectFlow({
     if (!syncRunning || synced < CATALOG_TOTAL) return;
     setSyncRunning(false);
     setCatalogReady(true);
+    if (phase === "connecting") setActive(SETUP_STEPS.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [synced, syncRunning]);
 
@@ -1210,6 +1265,11 @@ export default function ConnectFlow({
         setRetried(true);
         setFailed(false);
       }}
+      synced={synced}
+      syncRunning={syncRunning}
+      syncStartedAt={syncStartedAt}
+      syncDoneBy={syncDoneBy}
+      onContinue={() => setPhase("done")}
       onSwitchAccount={() =>
         resetToLogin("Stopped reconnecting. Log in with the account you want to use.", true)
       }

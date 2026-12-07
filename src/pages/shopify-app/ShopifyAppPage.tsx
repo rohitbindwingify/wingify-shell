@@ -142,7 +142,7 @@ export default function ShopifyAppPage() {
                   ? `Search, merchandising and recommendations for ${SHOPIFY_STORE.name}.`
                   : scenario === "reinstall"
                     ? `${SHOPIFY_STORE.name} was connected before, so we're reconnecting it for you.`
-                    : `Connect ${SHOPIFY_STORE.name} in about a minute. Your catalog then syncs in the background, so there's nothing to wait for.`}
+                    : `Connect ${SHOPIFY_STORE.name} in about a minute. Your catalog then syncs in the background, usually in about 40 minutes. Large catalogs can take up to 3 hours.`}
               </p>
             </div>
           </header>

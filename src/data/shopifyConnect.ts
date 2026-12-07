@@ -58,7 +58,12 @@ export const SETUP_STEPS = [
   { id: "link", label: "Link your store to the site", done: "Linked to {site}" },
   { id: "token", label: "Secure the connection", done: "Secure connection created" },
   { id: "pixel", label: "Turn on shopper tracking", done: "Tracking page views, product views and purchases" },
-  { id: "sync", label: "Start your catalog sync", done: "Started. It runs in the background" },
+  {
+    id: "sync",
+    label: "Sync your catalog",
+    done: "48,600 products synced",
+    eta: "Usually about 40 minutes. Can take anywhere from 20 minutes to 3 hours.",
+  },
 ] as const;
 
 /**
