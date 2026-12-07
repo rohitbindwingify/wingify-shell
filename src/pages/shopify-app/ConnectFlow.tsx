@@ -753,23 +753,28 @@ function SetupCard({
                   : `Linking takes a few seconds. Then the catalog sync usually takes about 40 minutes. ${TIMING_COPY}`}
             </CardDescription>
           </div>
-          <span className="shrink-0 pt-1 text-sm font-medium tabular-nums text-foreground">
-            {Math.round(progress * 100)}%
-          </span>
+          {syncing ? null : (
+            <span className="shrink-0 pt-1 text-sm font-medium tabular-nums text-foreground">
+              {Math.round(progress * 100)}%
+            </span>
+          )}
         </div>
-        <div
-          className="mt-3 h-1 overflow-hidden rounded-full bg-muted"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(progress * 100)}
-          aria-label="Setup progress"
-        >
+        {/* While the catalog syncs, its own bar is the only one: no second setup bar. */}
+        {syncing ? null : (
           <div
-            className="h-full rounded-full bg-foreground transition-all duration-700 ease-out"
-            style={{ width: `${progress * 100}%` }}
-          />
-        </div>
+            className="mt-3 h-1 overflow-hidden rounded-full bg-muted"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progress * 100)}
+            aria-label="Setup progress"
+          >
+            <div
+              className="h-full rounded-full bg-foreground transition-all duration-700 ease-out"
+              style={{ width: `${progress * 100}%` }}
+            />
+          </div>
+        )}
       </CardHeader>
       <CardContent className="space-y-6 p-8 pt-0">
         {failed ? (
@@ -845,8 +850,7 @@ function SetupCard({
         {syncing ? (
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-muted/30 p-5">
             <p className="max-w-md text-sm text-muted-foreground">
-              You can start using the app now, or close it. We'll keep syncing and the
-              catalog fills in as products arrive.
+              You can start using the app now, or close it. We'll sync in the background.
             </p>
             <Button onClick={onContinue} className="gap-1.5">
               Continue while it syncs
