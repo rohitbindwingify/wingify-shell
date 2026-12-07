@@ -150,8 +150,8 @@ export function SyncProgress({
                 <dd className="font-medium text-foreground">{clock(startedAt)}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Done by</dt>
-                <dd className="font-medium text-foreground">{clock(expectedBy)} at the latest</dd>
+                <dt className="text-xs text-muted-foreground">Expected time</dt>
+                <dd className="font-medium text-foreground">{clock(expectedBy)}</dd>
               </div>
             </dl>
           ) : null}
