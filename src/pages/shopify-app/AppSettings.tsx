@@ -224,7 +224,6 @@ function StatusDot({ state }: { state: ItemState }) {
  *   opens the theme editor with it switched on, but the merchant still has to press Save.
  * - It's saved per theme, so we name the live theme and say it must be redone on a new one.
  * - We read the live theme's settings to confirm it, so the merchant doesn't have to tell us.
- * - Recommendations are a separate block placed on the product page, recommended not required.
  */
 export function ThemeEmbedSetup({
   tag,
@@ -236,7 +235,6 @@ export function ThemeEmbedSetup({
   firstSync: boolean;
 }) {
   const [embed, setEmbed] = useState<ItemState>(tag === "on" ? "on" : tag === "opened" ? "opened" : "off");
-  const [block, setBlock] = useState<ItemState>("off");
 
   // Prototype: we "notice" the merchant pressed Save a few seconds after the editor opens,
   // as the real app would by re-reading the live theme when they come back.
@@ -254,16 +252,6 @@ export function ThemeEmbedSetup({
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [embed]);
-  useEffect(() => {
-    if (block !== "opened") return;
-    const t = window.setTimeout(() => setBlock("checking"), 4000);
-    return () => window.clearTimeout(t);
-  }, [block]);
-  useEffect(() => {
-    if (block !== "checking") return;
-    const t = window.setTimeout(() => setBlock("on"), 1200);
-    return () => window.clearTimeout(t);
-  }, [block]);
 
   const openEmbed = () => {
     setEmbed("opened");
@@ -281,7 +269,7 @@ export function ThemeEmbedSetup({
         </span>
       </div>
 
-      <ul className="divide-y divide-border rounded-xl border border-border">
+      <ul className="rounded-xl border border-border">
         <li className="flex flex-wrap items-start gap-4 p-5">
           <StatusDot state={embed} />
           <div className="min-w-0 flex-1 space-y-1">
@@ -308,38 +296,6 @@ export function ThemeEmbedSetup({
             </Button>
           ) : embed === "opened" ? (
             <Button variant="outline" className="gap-1.5" onClick={() => setEmbed("checking")}>
-              <RefreshCw className="size-4" strokeWidth={1.75} aria-hidden />
-              Check now
-            </Button>
-          ) : null}
-        </li>
-
-        <li className="flex flex-wrap items-start gap-4 p-5">
-          <StatusDot state={block} />
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-medium text-foreground">Recommendations on product pages</p>
-              <Badge tone={block === "on" ? "green" : "neutral"} size="sm">
-                {block === "on" ? "Added" : "Recommended"}
-              </Badge>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {block === "on"
-                ? "“You may also like” now shows under product details."
-                : block === "opened"
-                  ? "We placed the block under product details. Press Save in the theme editor."
-                  : block === "checking"
-                    ? "Checking your product page…"
-                    : "Adds “You may also like” under product details. You can move it or add it to other pages later."}
-            </p>
-          </div>
-          {block === "off" ? (
-            <Button variant="outline" className="gap-1.5" onClick={() => setBlock("opened")}>
-              Add to product page
-              <ExternalLink className="size-4" strokeWidth={1.75} aria-hidden />
-            </Button>
-          ) : block === "opened" ? (
-            <Button variant="outline" className="gap-1.5" onClick={() => setBlock("checking")}>
               <RefreshCw className="size-4" strokeWidth={1.75} aria-hidden />
               Check now
             </Button>
