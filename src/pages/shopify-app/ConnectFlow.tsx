@@ -90,8 +90,8 @@ const STEP_COPY = [
   },
   {
     title: "Automatic setup",
-    time: "About a minute",
-    preview: "We link the store, add tracking and sync your catalog. Nothing for you to do.",
+    time: "About 5 minutes",
+    preview: "We link the store, add tracking and sync your catalog. It runs by itself, so you can leave and come back.",
   },
 ] as const;
 
@@ -665,7 +665,7 @@ function SetupCard({
             <CardDescription className="leading-relaxed">
               {reinstall
                 ? "This store was connected before, so there's no login and nothing to pick."
-                : "This runs by itself and takes under a minute. You can leave this page."}
+                : "Takes about 5 minutes, mostly the catalog sync. It runs by itself, so you can leave this page and come back."}
             </CardDescription>
           </div>
           <span className="shrink-0 pt-1 text-sm font-medium tabular-nums text-foreground">
@@ -708,6 +708,10 @@ function SetupCard({
                   {state === "done" ? (
                     <p className="text-xs text-muted-foreground">
                       {step.done.replace("{site}", site.name)}
+                    </p>
+                  ) : "eta" in step ? (
+                    <p className="text-xs text-muted-foreground">
+                      {state === "running" ? `Syncing 1,248 products. ${step.eta}.` : step.eta}
                     </p>
                   ) : null}
                 </div>

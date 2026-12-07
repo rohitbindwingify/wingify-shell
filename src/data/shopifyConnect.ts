@@ -58,7 +58,7 @@ export const SETUP_STEPS = [
   { id: "link", label: "Link store to site", done: "Linked to {site}" },
   { id: "token", label: "Issue Commerce token", done: "Token stored on the server" },
   { id: "pixel", label: "Turn on event tracking", done: "Page, product and purchase events" },
-  { id: "sync", label: "Sync your catalog", done: "1,248 products synced" },
+  { id: "sync", label: "Sync your catalog", done: "1,248 products synced", eta: "Takes about 5 minutes" },
 ] as const;
 
 export type SetupStepId = (typeof SETUP_STEPS)[number]["id"];
@@ -177,7 +177,7 @@ export const MARKETPLACE_LISTING = {
   highlights: [
     "Works with your current theme",
     "No code to copy or paste",
-    "Set up in about a minute",
+    "Set up in about 5 minutes",
   ],
   features: [
     {
@@ -208,7 +208,7 @@ export const MARKETPLACE_LISTING = {
       country: "United States",
       usage: "About 2 months using the app",
       date: "November 21, 2026",
-      text: "Setup took a minute and search results got noticeably better the first week.",
+      text: "Setup took a few minutes and search results got noticeably better the first week.",
     },
     {
       store: "Maison Lune",

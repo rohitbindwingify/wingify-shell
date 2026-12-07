@@ -107,7 +107,7 @@ export default function ShopifyAppPage() {
               <p className="text-sm text-muted-foreground">
                 {connected
                   ? `Search, merchandising and recommendations for ${SHOPIFY_STORE.name}.`
-                  : `Connect ${SHOPIFY_STORE.name} in three short steps. About a minute, start to finish.`}
+                  : `Connect ${SHOPIFY_STORE.name} in three short steps. Setup then runs by itself in about 5 minutes.`}
               </p>
             </div>
           </header>
