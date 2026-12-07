@@ -50,7 +50,13 @@ import {
   type CommerceSite,
   type ConnectScenario,
 } from "@/data/shopifyConnect";
-import AppSettings, { SyncProgress, syncMinutesLeft, type TagState } from "./AppSettings";
+import AppSettings, {
+  LastSyncDetails,
+  SyncProgress,
+  syncMinutesLeft,
+  type LastSync,
+  type TagState,
+} from "./AppSettings";
 import { AppMark } from "./StoreAdminFrame";
 
 /** Products in the dummy catalog. The first sync takes up to 3 hours in real life;
@@ -887,6 +893,7 @@ function DoneCard({
   notify,
   setNotify,
   onSyncAgain,
+  lastSync,
   onOpenSettings,
 }: {
   site: CommerceSite;
@@ -901,6 +908,7 @@ function DoneCard({
   notify: boolean;
   setNotify: (on: boolean) => void;
   onSyncAgain: () => void;
+  lastSync?: LastSync;
   onOpenSettings: () => void;
 }) {
   const waitingOnSync = tag === "on" && firstSync;
@@ -976,6 +984,7 @@ function DoneCard({
             doneBy={syncDoneBy}
             detailed
           />
+          {!syncRunning && lastSync ? <LastSyncDetails last={lastSync} /> : null}
           {syncRunning ? (
             <>
               <Separator />
@@ -1091,8 +1100,12 @@ export default function ConnectFlow({
   const firstSync = syncRunning && !catalogReady;
 
   /** Start a sync from `from` products; "done by" is planned on the worst case. */
+  const [syncFrom, setSyncFrom] = useState(0);
+  const [lastSync, setLastSync] = useState<LastSync>();
+
   const startSync = (from: number) => {
     const now = Date.now();
+    setSyncFrom(from);
     setSynced(from);
     setSyncStartedAt(now);
     setSyncDoneBy(now + Math.ceil(syncMinutesLeft(from, CATALOG_TOTAL) / 5) * 5 * 60_000);
@@ -1163,6 +1176,13 @@ export default function ConnectFlow({
     if (!syncRunning || synced < CATALOG_TOTAL) return;
     setSyncRunning(false);
     setCatalogReady(true);
+    // Real-world duration: a little under the worst case planned at the start.
+    setLastSync({
+      finishedAt: Date.now(),
+      minutes: Math.max(2, syncMinutesLeft(syncFrom, CATALOG_TOTAL) * 0.92),
+      kind: syncFrom === 0 ? "full" : "changes",
+      products: syncFrom === 0 ? CATALOG_TOTAL : CATALOG_TOTAL - syncFrom,
+    });
     if (phase === "connecting") setActive(SETUP_STEPS.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [synced, syncRunning]);
@@ -1318,6 +1338,7 @@ export default function ConnectFlow({
         syncStartedAt={syncStartedAt}
         syncDoneBy={syncDoneBy}
         firstSync={firstSync}
+        lastSync={lastSync}
         notify={notify}
         onNotifyChange={setNotify}
         onSyncNow={() => startSync(Math.round(CATALOG_TOTAL * 0.97))}
@@ -1359,6 +1380,7 @@ export default function ConnectFlow({
         notify={notify}
         setNotify={setNotify}
         onSyncAgain={() => startSync(Math.round(CATALOG_TOTAL * 0.97))}
+        lastSync={lastSync}
         onOpenSettings={() => setPhase("settings")}
       />
     ) : (

@@ -161,6 +161,40 @@ export function SyncProgress({
   );
 }
 
+/** The last sync that finished. Durations are real-world (the prototype runs fast). */
+export type LastSync = {
+  finishedAt: number;
+  minutes: number;
+  kind: "full" | "changes";
+  products: number;
+};
+
+/** When the last sync finished, what kind it was, how long it took and what it updated. */
+export function LastSyncDetails({ last }: { last: LastSync }) {
+  const items: [string, string][] = [
+    ["Last synced", `Today at ${clock(last.finishedAt)}`],
+    ["Type", last.kind === "full" ? "Full sync" : "Changes only"],
+    ["Took", formatDuration(last.minutes)],
+    [last.kind === "full" ? "Products synced" : "Products updated", last.products.toLocaleString()],
+  ];
+  return (
+    <div className="space-y-3 rounded-xl bg-muted/40 p-4">
+      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {items.map(([k, v]) => (
+          <div key={k} className="min-w-0">
+            <dt className="text-xs text-muted-foreground">{k}</dt>
+            <dd className="truncate text-sm font-medium tabular-nums text-foreground">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Check className="size-3.5 text-foreground" strokeWidth={2} aria-hidden />
+        Completed with no errors. New changes sync on their own.
+      </p>
+    </div>
+  );
+}
+
 type Confirm = "disconnect" | "switch" | "site" | null;
 
 function Section({
@@ -252,6 +286,7 @@ export default function AppSettings({
   syncStartedAt,
   syncDoneBy,
   firstSync,
+  lastSync,
   notify,
   onNotifyChange,
 }: {
@@ -259,6 +294,7 @@ export default function AppSettings({
   syncDoneBy?: number;
   /** The first full sync is running: the storefront block waits for it. */
   firstSync: boolean;
+  lastSync?: LastSync;
   notify: boolean;
   onNotifyChange: (on: boolean) => void;
   synced: number;
@@ -389,8 +425,8 @@ export default function AppSettings({
           <Row label="Catalog">
             {total.toLocaleString()} products · {CATALOG.attributes} attributes
           </Row>
-          {syncRunning ? null : <Row label="Last synced">Just now</Row>}
         </dl>
+        {!syncRunning && lastSync ? <LastSyncDetails last={lastSync} /> : null}
         <Separator />
         <div className="flex items-start justify-between gap-6">
           <div className="space-y-1">
