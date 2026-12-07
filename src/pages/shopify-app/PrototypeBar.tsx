@@ -1,7 +1,7 @@
 // @summary Compact "Use case" switcher for the prototype: one small button that opens
 // a menu of journey stages; the App stage nests its scenarios in a submenu.
 import { useLocation, useNavigate } from "react-router-dom";
-import { Check, ChevronDown, FlaskConical, RefreshCw } from "@/components/icons/protoLucide";
+import { Check, ChevronDown, FlaskConical, LayoutGrid, RefreshCw } from "@/components/icons/protoLucide";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -15,9 +15,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  CONNECT_DESIGNS,
   SCENARIOS,
   SHOPIFY_APP_PATH,
   SHOPIFY_PROTO_STAGES,
+  type ConnectDesign,
   type ConnectScenario,
 } from "@/data/shopifyConnect";
 
@@ -36,12 +38,19 @@ export default function PrototypeBar({
   onScenario,
   onRestart,
   hint,
+  design,
+  onDesign,
+  raised,
 }: {
   scenario?: ConnectScenario;
   onScenario?: (s: ConnectScenario) => void;
   onRestart?: () => void;
   /** What to do next on this screen — shown at the top of the menu. */
   hint?: string;
+  design?: ConnectDesign;
+  onDesign?: (d: ConnectDesign) => void;
+  /** Sit above a pinned bottom bar. */
+  raised?: boolean;
 }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -55,7 +64,7 @@ export default function PrototypeBar({
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-40">
+    <div className={raised ? "fixed bottom-20 right-5 z-40" : "fixed bottom-5 right-5 z-40"}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm" className="h-8 gap-1.5 rounded-full text-xs shadow-lg">
@@ -106,6 +115,34 @@ export default function PrototypeBar({
               </DropdownMenuItem>
             )
           )}
+          {onDesign ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="gap-2 text-sm">
+                  <LayoutGrid className="size-3.5" strokeWidth={1.75} aria-hidden />
+                  Design: {CONNECT_DESIGNS.find((d) => d.value === design)?.label ?? "A. Timeline"}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="w-72">
+                  {CONNECT_DESIGNS.map((d) => (
+                    <DropdownMenuItem
+                      key={d.value}
+                      className="items-start gap-2 text-sm"
+                      onSelect={() => onDesign(d.value)}
+                    >
+                      <span className="pt-0.5">
+                        <Tick on={design === d.value} />
+                      </span>
+                      <span>
+                        <span className="block">{d.label}</span>
+                        <span className="block text-xs text-muted-foreground">{d.note}</span>
+                      </span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            </>
+          ) : null}
           {onRestart ? (
             <>
               <DropdownMenuSeparator />

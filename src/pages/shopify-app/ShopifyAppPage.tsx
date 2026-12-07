@@ -3,12 +3,19 @@
 // connection, starting logged out. Once connected the page becomes the app home.
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Search, SlidersHorizontal, Sparkles } from "@/components/icons/protoLucide";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
+  BookOpen,
+  LifeBuoy,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+} from "@/components/icons/protoLucide";
+import { Button } from "@/components/ui/button";
+import {
+  CONNECT_DESIGNS,
   MARKETPLACE_LISTING,
   SCENARIOS,
+  type ConnectDesign,
   type ConnectScenario,
 } from "@/data/shopifyConnect";
 import ConnectFlow, { type Phase } from "./ConnectFlow";
@@ -37,34 +44,52 @@ function WelcomeStrip() {
   );
 }
 
-function AppAside() {
-  return (
-    <div className="flex flex-col gap-6">
-      <Card className="shadow-none">
-        <CardContent className="space-y-2 p-6">
-          <p className="text-sm font-medium text-foreground">What happens next</p>
-          <ol className="list-decimal space-y-1.5 pl-4 text-sm text-muted-foreground">
-            <li>Log in to Wingify Commerce</li>
-            <li>Pick the site for this store</li>
-            <li>We sync your catalog and turn on tracking</li>
-            <li>Press Save once in the theme editor</li>
-          </ol>
-        </CardContent>
-      </Card>
-      <Card className="shadow-none">
-        <CardContent className="space-y-2 p-6">
-          <p className="text-sm font-medium text-foreground">Need a hand?</p>
-          <p className="text-sm text-muted-foreground">
-            Our team can walk you through setup in a 15-minute call.
-          </p>
-          <Button variant="link" className="h-auto p-0 text-sm">
+/** Help and docs. Always on screen; where it sits depends on the design option. */
+function HelpLinks({ layout }: { layout: "bar" | "stack" | "inline" }) {
+  if (layout === "bar") {
+    return (
+      <div className="ml-auto flex items-center gap-1">
+        <Button variant="ghost" size="sm" className="gap-1.5">
+          <LifeBuoy className="size-4" strokeWidth={1.75} aria-hidden />
+          Get help
+        </Button>
+        <Button variant="ghost" size="sm" className="gap-1.5">
+          <BookOpen className="size-4" strokeWidth={1.75} aria-hidden />
+          Read the docs
+        </Button>
+      </div>
+    );
+  }
+  if (layout === "stack") {
+    return (
+      <div className="space-y-3">
+        <p className="text-sm font-medium text-foreground">Need a hand?</p>
+        <div className="flex flex-col items-start gap-2">
+          <Button variant="outline" size="sm" className="gap-1.5">
+            <LifeBuoy className="size-4" strokeWidth={1.75} aria-hidden />
             Contact support
           </Button>
-          <Button variant="link" className="block h-auto p-0 text-sm">
-            Read the documentation
+          <Button variant="outline" size="sm" className="gap-1.5">
+            <BookOpen className="size-4" strokeWidth={1.75} aria-hidden />
+            Read the setup guide
           </Button>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <p className="mr-auto text-sm text-muted-foreground">
+        Stuck on a step? Our team usually replies within a few hours.
+      </p>
+      <Button variant="outline" size="sm" className="gap-1.5">
+        <BookOpen className="size-4" strokeWidth={1.75} aria-hidden />
+        Read the setup guide
+      </Button>
+      <Button variant="secondary" size="sm" className="gap-1.5">
+        <LifeBuoy className="size-4" strokeWidth={1.75} aria-hidden />
+        Contact support
+      </Button>
     </div>
   );
 }
@@ -73,6 +98,13 @@ export default function ShopifyAppPage() {
   const [params, setParams] = useSearchParams();
   const scenario: ConnectScenario =
     SCENARIOS.find((s) => s.value === params.get("scenario"))?.value ?? "new";
+  const design: ConnectDesign =
+    CONNECT_DESIGNS.find((d) => d.value === params.get("design"))?.value ?? "timeline";
+  const setParam = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    next.set(key, value);
+    setParams(next, { replace: true });
+  };
   const [run, setRun] = useState(0);
   const [phase, setPhase] = useState<Phase>("detecting");
 
@@ -87,11 +119,18 @@ export default function ShopifyAppPage() {
           <>
             <AppMark />
             <span className="text-sm font-medium text-foreground">Wingify Commerce</span>
+            {design === "timeline" ? <HelpLinks layout="bar" /> : null}
           </>
         }
       >
-        <div className="mx-auto grid w-full max-w-5xl gap-8 px-8 pb-32 pt-10 lg:grid-cols-[minmax(0,1fr)_280px]">
-          <div className="flex flex-col gap-6">
+        <div
+          className={
+            design === "rail"
+              ? "mx-auto w-full max-w-6xl px-8 pb-32 pt-10"
+              : "mx-auto w-full max-w-4xl px-8 pb-32 pt-10"
+          }
+        >
+          <div className="flex flex-col gap-8">
             <div className="space-y-1.5">
               <h1 className="text-2xl font-semibold tracking-tight text-foreground">
                 {connected ? "Wingify Commerce" : "Welcome to Wingify Commerce"}
@@ -106,15 +145,26 @@ export default function ShopifyAppPage() {
             <ConnectFlow
               key={`${scenario}-${run}`}
               scenario={scenario}
+              design={design}
+              help={<HelpLinks layout="stack" />}
               onPhaseChange={setPhase}
             />
           </div>
-          {connected ? null : <AppAside />}
         </div>
+        {design === "checklist" ? (
+          <div className="sticky bottom-0 border-t border-border bg-background/95 backdrop-blur">
+            <div className="mx-auto w-full max-w-4xl px-8 py-3">
+              <HelpLinks layout="inline" />
+            </div>
+          </div>
+        ) : null}
       </StoreAdminFrame>
       <PrototypeBar
         scenario={scenario}
-        onScenario={(s) => setParams({ scenario: s }, { replace: true })}
+        onScenario={(s) => setParam("scenario", s)}
+        design={design}
+        onDesign={(d) => setParam("design", d)}
+        raised={design === "checklist"}
         onRestart={() => setRun((n) => n + 1)}
       />
     </>

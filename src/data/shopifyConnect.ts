@@ -75,6 +75,14 @@ export const SCENARIOS: { value: ConnectScenario; label: string }[] = [
   { value: "error", label: "Setup fails once" },
 ];
 
+/** Design options for the app's connect screen (prototype only, picked from "Use case"). */
+export type ConnectDesign = "timeline" | "rail" | "checklist";
+export const CONNECT_DESIGNS: { value: ConnectDesign; label: string; note: string }[] = [
+  { value: "timeline", label: "A. Timeline", note: "Vertical steps, help in the app bar" },
+  { value: "rail", label: "B. Side checklist", note: "Steps and help pinned on the left" },
+  { value: "checklist", label: "C. Checklist card", note: "One card, help bar pinned at the bottom" },
+];
+
 export const CONNECT_ERROR = {
   title: "We couldn't reach Wingify Commerce",
   cause: "The Commerce service didn't answer while issuing your token.",
