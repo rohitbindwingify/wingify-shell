@@ -227,11 +227,7 @@ function ConnectionVisual({ linked = false, siteName }: { linked?: boolean; site
             linked ? "bg-foreground text-background" : "border border-border bg-background text-muted-foreground"
           )}
         >
-          {linked ? (
-            <Check className="size-3.5" strokeWidth={2.5} />
-          ) : (
-            <Link2 className="size-3.5" strokeWidth={1.75} />
-          )}
+          <Link2 className="size-3.5" strokeWidth={linked ? 2.25 : 1.75} />
         </span>
         <span
           className={cn(
