@@ -226,18 +226,45 @@ export const MARKETPLACE_LISTING = {
   ],
 };
 
-/** What the app asks for at install time, in plain words. */
-export const INSTALL_PERMISSIONS = [
+/** Access the app asks for in the Install app modal (grouped like the reference). */
+export const INSTALL_SCOPES = [
   {
-    title: "View your products and collections",
-    body: "To sync your catalog to Wingify Commerce.",
+    title: "View staff and contributor data",
+    summary: "Store owner",
+    details: [
+      "Store owner's name and email — to match you to your Wingify Commerce account",
+    ],
   },
   {
-    title: "Add a tracking pixel to your storefront",
-    body: "To learn from page views, product views and purchases.",
-  },
-  {
-    title: "Add an app block to your theme",
-    body: "To show search and recommendations. You turn it on with one Save.",
+    title: "View and edit store data",
+    summary: "Products, Online Store, Customer events",
+    details: [
+      "Products and collections (read) — to sync your catalog",
+      "Online Store themes (edit) — to add the Wingify Commerce app block",
+      "Customer events (edit) — to add the tracking pixel for page, product and purchase events",
+      "Metafields (edit) — to store your Wingify site ID on the shop",
+    ],
   },
 ];
+
+/** Settings navigation of the store admin (prototype content). */
+export const STORE_SETTINGS_NAV = [
+  "General",
+  "Plan",
+  "Billing",
+  "Payments",
+  "Checkout",
+  "Customer accounts",
+  "Shipping and delivery",
+  "Taxes and duties",
+  "Locations",
+  "Apps",
+  "Sales channels",
+  "Domains",
+  "Customer events",
+  "Notifications",
+  "Metafields and metaobjects",
+  "Languages",
+  "Customer privacy",
+  "Policies",
+] as const;
