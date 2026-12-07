@@ -1060,6 +1060,8 @@ export default function ConnectFlow({
 
   const [phase, setPhase] = useState<Phase>("detecting");
   const [loginOpen, setLoginOpen] = useState(false);
+  /** A settings action waiting on the merchant to log in again. Nothing changes until they do. */
+  const [reauth, setReauth] = useState<null | "disconnect" | "site" | "switch">(null);
   const [loggedIn, setLoggedIn] = useState(false);
   const [accessGranted, setAccessGranted] = useState(false);
   const [siteId, setSiteId] = useState(
@@ -1177,7 +1179,7 @@ export default function ConnectFlow({
   }, [settingsSignal]);
 
   /** Back to step 1, logged out. Used by Disconnect, Use a different account and reinstall. */
-  const resetToLogin = (message: string, openFreshLogin: boolean, prefill = "") => {
+  const resetToLogin = (message: string, openFreshLogin: boolean) => {
     setCatalogReady(false);
     setSyncRunning(false);
     setSynced(0);
@@ -1189,14 +1191,43 @@ export default function ConnectFlow({
     setNotice(message);
     setPhase("login");
     if (openFreshLogin) {
-      setLoginEmail(prefill);
+      setLoginEmail("");
       setLoginKey((k) => k + 1);
       setLoginOpen(true);
     }
   };
 
+  /** Open the login modal over the current screen for a settings action. */
+  const askReauth = (kind: "disconnect" | "site" | "switch") => {
+    setReauth(kind);
+    setLoginEmail(kind === "switch" ? "" : account);
+    setLoginKey((k) => k + 1);
+    setLoginOpen(true);
+  };
+
   const afterLogin = (email: string) => {
     setLoginOpen(false);
+    if (reauth) {
+      const kind = reauth;
+      setReauth(null);
+      if (kind === "disconnect") {
+        resetToLogin(`Disconnected from ${site.name} · Site ID ${site.siteId}. Log in to connect again.`, false);
+        return;
+      }
+      // Change site or switch account: unlink, then pick a site as the logged-in account.
+      setCatalogReady(false);
+      setSyncRunning(false);
+      setSynced(0);
+      setActive(0);
+      setFailed(false);
+      setTag("off");
+      setReconnectMode(false);
+      setLoggedIn(true);
+      setAccount(email);
+      setNotice(null);
+      setPhase("choose");
+      return;
+    }
     setLoggedIn(true);
     setAccount(email);
     setNotice(null);
@@ -1327,22 +1358,9 @@ export default function ConnectFlow({
         onNotifyChange={setNotify}
         onSyncNow={() => startSync(Math.round(CATALOG_TOTAL * 0.97))}
         onBack={() => setPhase("done")}
-        onDisconnect={() =>
-          resetToLogin(
-            `Disconnected from ${site.name} · Site ID ${site.siteId}. Log in to connect again.`,
-            true,
-            account
-          )
-        }
-        onSwitchAccount={() =>
-          resetToLogin(
-            `Disconnected from ${account}. Log in with the account you want to use.`,
-            true
-          )
-        }
-        onChangeSite={() =>
-          resetToLogin("Log in again to pick another site.", true, account)
-        }
+        onDisconnect={() => askReauth("disconnect")}
+        onSwitchAccount={() => askReauth("switch")}
+        onChangeSite={() => askReauth("site")}
       />
     ) : phase === "done" ? (
       <DoneCard
@@ -1403,7 +1421,10 @@ export default function ConnectFlow({
         key={loginKey}
         open={loginOpen}
         initialEmail={loginEmail}
-        onOpenChange={setLoginOpen}
+        onOpenChange={(o) => {
+          setLoginOpen(o);
+          if (!o) setReauth(null);
+        }}
         onDone={afterLogin}
       />
     </div>

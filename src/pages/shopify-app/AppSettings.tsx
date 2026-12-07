@@ -346,7 +346,7 @@ const CONFIRM_COPY: Record<
     title: `Disconnect ${SHOPIFY_STORE.name}?`,
     body: ({ site }) => [
       `Sync and tracking stop, and search and recommendations leave your storefront.`,
-      `Data in ${site.name} is kept. To reconnect, you'll log in again.`,
+      `Data in ${site.name} is kept. You'll confirm it's you first.`,
     ],
     action: "Disconnect",
     destructive: true,
@@ -363,7 +363,7 @@ const CONFIRM_COPY: Record<
   site: {
     title: "Link a different site?",
     body: ({ account }) => [
-      `You'll log in again as ${account} and pick another site.`,
+      `You'll confirm it's you as ${account}, then pick another site.`,
       "The catalog resyncs to the new site (up to 3 hours). Current results stay live until then.",
     ],
     action: "Choose another site",
