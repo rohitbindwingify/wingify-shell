@@ -565,8 +565,8 @@ function RequestCard({
           </h2>
           <p className="max-w-lg text-sm text-muted-foreground">
             {empty
-              ? `${SIGNED_IN_AS} doesn't have a site with Wingify Commerce turned on yet. Ask our team to set one up, usually within one business day. Or log in with a different account.`
-              : `Tell us where to reach you. Our team will set up Wingify Commerce for ${SHOPIFY_STORE.name}, usually within one business day. Then you connect here in one click.`}
+              ? `${SIGNED_IN_AS} doesn't have a site with Wingify Commerce turned on yet. Request access and someone from our team will get in touch, usually within one business day. Or log in with a different account.`
+              : `Tell us where to reach you and someone from our team will get in touch, usually within one business day, to set up Wingify Commerce for ${SHOPIFY_STORE.name}. Then you connect here in one click.`}
           </p>
         </div>
         <div className="w-full max-w-sm space-y-2">
@@ -629,8 +629,9 @@ function RequestedCard({
         <div className="space-y-1.5">
           <h2 className="text-lg font-semibold text-foreground">Request sent</h2>
           <p className="max-w-lg text-sm text-muted-foreground">
-            We'll email {email} when your access is ready, usually within one
-            business day. Then come back to this app and{" "}
+            Someone from our team will get in touch at {email}, usually within
+            one business day, to set up Wingify Commerce for you. Once it's
+            ready, come back to this app and{" "}
             {loggedIn ? "pick your site." : "log in. The store connects in one click."}
           </p>
         </div>
