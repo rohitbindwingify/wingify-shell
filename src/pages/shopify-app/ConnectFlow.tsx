@@ -886,6 +886,7 @@ function DoneCard({
   firstSync,
   notify,
   setNotify,
+  onSyncAgain,
   onOpenSettings,
 }: {
   site: CommerceSite;
@@ -899,6 +900,7 @@ function DoneCard({
   firstSync: boolean;
   notify: boolean;
   setNotify: (on: boolean) => void;
+  onSyncAgain: () => void;
   onOpenSettings: () => void;
 }) {
   const waitingOnSync = tag === "on" && firstSync;
@@ -956,9 +958,15 @@ function DoneCard({
                   ? `${CATALOG.products.toLocaleString()} products and ${CATALOG.attributes} attributes. The first sync usually takes about ${CATALOG.typicalMinutes} minutes. ${TIMING_COPY}`
                   : syncRunning
                   ? "Your catalog is already in Wingify Commerce, so only changes sync. This usually takes a few minutes."
-                  : "Your full catalog is in Wingify Commerce. From now on only changes sync, usually within minutes."}
+                  : "Your full catalog is in Wingify Commerce. Changes sync on their own within minutes. Sync again if you need an update right away."}
               </p>
             </div>
+            {syncRunning ? null : (
+              <Button variant="outline" className="shrink-0 gap-1.5" onClick={onSyncAgain}>
+                <RefreshCw className="size-4" strokeWidth={1.75} aria-hidden />
+                Sync again
+              </Button>
+            )}
           </div>
           <SyncProgress
             synced={synced}
@@ -1350,6 +1358,7 @@ export default function ConnectFlow({
         firstSync={firstSync}
         notify={notify}
         setNotify={setNotify}
+        onSyncAgain={() => startSync(Math.round(CATALOG_TOTAL * 0.97))}
         onOpenSettings={() => setPhase("settings")}
       />
     ) : (
