@@ -272,14 +272,13 @@ export function ThemeEmbedSetup({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 px-4 py-3 text-sm">
+      <div className="rounded-xl bg-muted/40 px-4 py-3 text-sm">
         <span className="text-muted-foreground">
           Live theme{" "}
           <span className="font-medium text-foreground">
             {LIVE_THEME.name} {LIVE_THEME.version}
           </span>
         </span>
-        <span className="text-xs text-muted-foreground">We check this theme for you, no need to tell us</span>
       </div>
 
       <ul className="divide-y divide-border rounded-xl border border-border">
