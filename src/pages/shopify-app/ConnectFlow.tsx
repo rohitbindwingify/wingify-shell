@@ -65,7 +65,7 @@ import { AppMark } from "./StoreAdminFrame";
 const CATALOG_TOTAL = CATALOG.products;
 
 /** The estimate depends on catalog size, so say it about this store, not in general. */
-const SIZE_LINE = `With ${CATALOG.products.toLocaleString()} products and ${CATALOG.attributes} attributes, your catalog is on the larger side, so this could take up to 3 hours. Most stores finish in about ${CATALOG.typicalMinutes} minutes.`;
+const SIZE_LINE = `With ${CATALOG.products.toLocaleString()} products and ${CATALOG.attributes} attributes, this could take up to 3 hours. Most stores take about ${CATALOG.typicalMinutes} minutes.`;
 
 export type Phase =
   | "detecting"
@@ -100,15 +100,15 @@ type StepModel = {
 const STEP_COPY = [
   {
     title: "Log in",
-    preview: "Log in with your Wingify Commerce account. Nothing to copy or type.",
+    preview: "Log in with your Wingify Commerce account.",
   },
   {
     title: "Pick your site",
-    preview: "Choose the Wingify Commerce site for this store. We suggest the one that matches your domain.",
+    preview: "Choose a site for this store. We suggest the one matching your domain.",
   },
   {
     title: "Automatic setup",
-    preview: "We link the store, add tracking and sync your catalog. It runs in the background, so you can leave and come back.",
+    preview: "We link the store, add tracking and sync your catalog in the background.",
   },
 ] as const;
 
@@ -303,8 +303,7 @@ function LoginCard({
             Connect your Wingify Commerce account
           </h2>
           <p className="max-w-lg text-sm leading-relaxed text-muted-foreground">
-            Log in once and we'll handle the rest. We already know which store
-            this is, so there's nothing to copy or type.
+            Log in once and we'll handle the rest. Nothing to copy or type.
           </p>
         </div>
         <ConnectionVisual />
@@ -320,7 +319,7 @@ function LoginCard({
       </CardContent>
       <div className="flex items-center gap-2 border-t border-border bg-muted/30 px-8 py-3.5 text-xs text-muted-foreground">
         <Lock className="size-3.5" strokeWidth={1.75} aria-hidden />
-        Login opens in a small window. You stay in your store admin the whole time.
+        Login opens in a small window. You stay in your store admin.
       </div>
     </Card>
   );
@@ -382,7 +381,7 @@ function LoginDialog({
               Log in to Wingify Commerce
             </DialogTitle>
             <DialogDescription>
-              Use the account you already use for Wingify. You'll come straight back here.
+              Use your existing Wingify account.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -585,8 +584,8 @@ function RequestCard({
           </h2>
           <p className="max-w-lg text-sm text-muted-foreground">
             {empty
-              ? `${account} doesn't have a site with Wingify Commerce turned on yet. Request access and someone from our team will get in touch, usually within one business day. Or log in with a different account.`
-              : `Tell us where to reach you and someone from our team will get in touch, usually within one business day, to set up Wingify Commerce for ${SHOPIFY_STORE.name}. Then you connect here in one click.`}
+              ? `${account} has no site with Wingify Commerce yet. Request access and we'll reply within one business day, or log in with another account.`
+              : `Tell us where to reach you. We'll reply within one business day to set up Wingify Commerce for ${SHOPIFY_STORE.name}.`}
           </p>
         </div>
         <div className="w-full max-w-sm space-y-2">
@@ -745,14 +744,14 @@ function SetupCard({
             </CardTitle>
             <CardDescription className="leading-relaxed">
               {failed
-                ? "One step needs a retry. Everything done so far is kept."
+                ? "One step needs a retry. Nothing done so far is lost."
                 : syncing && reinstall
-                  ? "Your catalog is already in Wingify Commerce, so only changes sync. This usually takes a few minutes."
+                  ? "Only changes sync, so this usually takes a few minutes."
                   : syncing
-                  ? `${SIZE_LINE} You don't need to stay on this page.`
+                  ? `${SIZE_LINE} You can leave this page.`
                   : reinstall
-                  ? "This store was connected before, so there's no login and nothing to pick."
-                  : "Linking takes a few seconds. The catalog sync comes last and takes the longest."}
+                  ? "Connected before, so there's nothing to log in to or pick."
+                  : "Linking takes seconds. The catalog sync comes last and takes longest."}
             </CardDescription>
           </div>
           {syncing ? null : (
@@ -852,7 +851,7 @@ function SetupCard({
         {syncing ? (
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-muted/30 p-5">
             <p className="max-w-md text-sm text-muted-foreground">
-              You can start using the app now, or close it. We'll sync in the background.
+              Use the app or close it. We'll sync in the background.
             </p>
             <Button onClick={onContinue} className="gap-1.5">
               Continue while it syncs
@@ -921,10 +920,10 @@ function DoneCard({
             </h2>
             <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
               {syncRunning
-                ? "Shopper tracking is already on. Your catalog is now syncing in the background. You can close this app, nothing is lost and you don't need to come back to finish it."
+                ? "Tracking is on and your catalog is syncing in the background. You can close the app; nothing else to finish."
                 : tag === "on"
-                  ? "Your products and shopper activity now flow to Wingify Commerce on their own."
-                  : "Your products and shopper activity now flow to Wingify Commerce. One step left: turn it on in your theme so shoppers see it."}
+                  ? "Products and shopper activity now flow to Wingify Commerce."
+                  : "Products and shopper activity now flow to Wingify Commerce. One step left: turn it on in your theme."}
             </p>
           </div>
           <ConnectionVisual linked siteName={`${site.name} · Site ID ${site.siteId}`} />
@@ -968,8 +967,8 @@ function DoneCard({
             </div>
             {tag !== "on" ? (
               <p className="text-sm text-muted-foreground">
-                Shopify keeps new apps switched off in your theme until you turn them on. One
-                click and a Save; until then, shoppers don't see Wingify search or recommendations.
+                Shopify keeps new apps off in your theme. Until you turn it on, shoppers won't
+                see Wingify search or recommendations.
               </p>
             ) : null}
           </div>
@@ -989,10 +988,10 @@ function DoneCard({
               </div>
               <p className="text-sm text-muted-foreground">
                 {firstSync
-                  ? "When it finishes, search and recommendations switch on for your shoppers. The time left gets more accurate as the sync goes."
+                  ? "Search and recommendations go live when it finishes. Time left sharpens as it runs."
                   : syncRunning
-                  ? "Your catalog is already in Wingify Commerce, so only changes sync. This usually takes a few minutes."
-                  : "Your full catalog is in Wingify Commerce. Changes sync on their own within minutes. Sync again if you need an update right away."}
+                  ? "Only changes sync, so this usually takes a few minutes."
+                  : "Your catalog is in Wingify Commerce. Changes sync within minutes."}
               </p>
             </div>
             {syncRunning ? null : (
@@ -1020,8 +1019,7 @@ function DoneCard({
                     Email me when it's done
                   </Label>
                   <p className="text-sm text-muted-foreground">
-                    We'll write to {account}, and also if the sync stops and needs you. If
-                    anything is interrupted, it picks up where it left off.
+                    We'll email {account}, or sooner if it needs you.
                   </p>
                 </div>
                 <Switch id="notify-done" checked={notify} onCheckedChange={setNotify} />
@@ -1179,7 +1177,7 @@ export default function ConnectFlow({
   }, [settingsSignal]);
 
   /** Back to step 1, logged out. Used by Disconnect, Use a different account and reinstall. */
-  const resetToLogin = (message: string, openFreshLogin: boolean) => {
+  const resetToLogin = (message: string, openFreshLogin: boolean, prefill = "") => {
     setCatalogReady(false);
     setSyncRunning(false);
     setSynced(0);
@@ -1191,7 +1189,7 @@ export default function ConnectFlow({
     setNotice(message);
     setPhase("login");
     if (openFreshLogin) {
-      setLoginEmail("");
+      setLoginEmail(prefill);
       setLoginKey((k) => k + 1);
       setLoginOpen(true);
     }
@@ -1332,7 +1330,8 @@ export default function ConnectFlow({
         onDisconnect={() =>
           resetToLogin(
             `Disconnected from ${site.name} · Site ID ${site.siteId}. Log in to connect again.`,
-            false
+            true,
+            account
           )
         }
         onSwitchAccount={() =>
@@ -1341,16 +1340,9 @@ export default function ConnectFlow({
             true
           )
         }
-        onChangeSite={() => {
-          setCatalogReady(false);
-          setSyncRunning(false);
-          setSynced(0);
-          setActive(0);
-          setTag("off");
-          setReconnectMode(false);
-          setLoggedIn(true);
-          setPhase("choose");
-        }}
+        onChangeSite={() =>
+          resetToLogin("Log in again to pick another site.", true, account)
+        }
       />
     ) : phase === "done" ? (
       <DoneCard
