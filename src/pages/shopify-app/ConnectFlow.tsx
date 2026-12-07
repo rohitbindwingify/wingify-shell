@@ -65,7 +65,7 @@ import { AppMark } from "./StoreAdminFrame";
 const CATALOG_TOTAL = CATALOG.products;
 
 /** The estimate depends on catalog size, so say it about this store, not in general. */
-const SIZE_LINE = `With ${CATALOG.products.toLocaleString()} products and ${CATALOG.attributes} attributes, this could take up to 3 hours. Most stores take about ${CATALOG.typicalMinutes} minutes.`;
+const SIZE_LINE = `On average this takes 30 to 40 minutes. With ${CATALOG.products.toLocaleString()} products and ${CATALOG.attributes} attributes, it could take up to 3 hours.`;
 
 export type Phase =
   | "detecting"
