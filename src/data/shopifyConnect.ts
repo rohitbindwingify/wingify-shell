@@ -99,3 +99,54 @@ export const STORE_ADMIN_NAV = [
 ] as const;
 
 export const STORE_ADMIN_CHANNELS = ["Online Store", "Point of Sale"] as const;
+
+/** Prototype journey stages, each with its own URL. */
+export const SHOPIFY_PROTO_STAGES = [
+  { label: "Marketplace", path: "/shopify-app/marketplace" },
+  { label: "Install", path: "/shopify-app/install" },
+  { label: "App", path: SHOPIFY_APP_PATH },
+] as const;
+
+/** Dummy marketplace listing for Wingify Commerce. */
+export const MARKETPLACE_LISTING = {
+  tagline: "Search, merchandising and recommendations that learn from your shoppers.",
+  developer: "Wingify",
+  pricing: "Free to install · paid plans from your Wingify contract",
+  categories: ["Search and discovery", "Product recommendations"],
+  highlights: [
+    "Works with your current theme",
+    "No code to copy or paste",
+    "Set up in about a minute",
+  ],
+  features: [
+    {
+      title: "Search that sells",
+      body: "Typo-tolerant search and filters ranked by what converts in your store.",
+    },
+    {
+      title: "Merchandising rules",
+      body: "Boost, bury and pin products across collections without touching the theme.",
+    },
+    {
+      title: "Recommendations",
+      body: "“Frequently bought together” and “You may also like” blocks on any page.",
+    },
+  ],
+  screenshots: ["Search results", "Merchandising rules", "Recommendation blocks"],
+};
+
+/** What the app asks for at install time, in plain words. */
+export const INSTALL_PERMISSIONS = [
+  {
+    title: "View your products and collections",
+    body: "To sync your catalog to Wingify Commerce.",
+  },
+  {
+    title: "Add a tracking pixel to your storefront",
+    body: "To learn from page views, product views and purchases.",
+  },
+  {
+    title: "Add an app block to your theme",
+    body: "To show search and recommendations. You turn it on with one Save.",
+  },
+];

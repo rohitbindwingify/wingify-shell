@@ -35,6 +35,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
+import wordmarkUrl from "@/assets/wingify-wordmark.png";
 import {
   COMMERCE_SITES,
   CONNECT_ERROR,
@@ -45,7 +46,7 @@ import {
   type ConnectScenario,
 } from "@/data/shopifyConnect";
 
-type Phase =
+export type Phase =
   | "detecting"
   | "login"
   | "choose"
@@ -225,9 +226,7 @@ function LoginDialog({
           }}
         >
           <DialogHeader className="space-y-1.5 text-left">
-            <div className="mb-3 flex size-9 items-center justify-center rounded-lg bg-foreground text-sm font-semibold text-background">
-              W
-            </div>
+<img src={wordmarkUrl} alt="Wingify" className="mb-4 h-7 w-auto self-start" />
             <DialogTitle className="font-sans text-lg">
               Log in to Wingify Commerce
             </DialogTitle>
@@ -657,7 +656,13 @@ function DoneCard({ site }: { site: CommerceSite }) {
   );
 }
 
-export default function ConnectFlow({ scenario }: { scenario: ConnectScenario }) {
+export default function ConnectFlow({
+  scenario,
+  onPhaseChange,
+}: {
+  scenario: ConnectScenario;
+  onPhaseChange?: (phase: Phase) => void;
+}) {
   const reinstall = scenario === "reinstall";
 
   const [phase, setPhase] = useState<Phase>("detecting");
@@ -675,6 +680,11 @@ export default function ConnectFlow({ scenario }: { scenario: ConnectScenario })
     () => COMMERCE_SITES.find((s) => s.id === siteId) ?? COMMERCE_SITES[0],
     [siteId]
   );
+
+  useEffect(() => {
+    onPhaseChange?.(phase);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
 
   // Store lookup (GET /stores/{shop}). A new store lands logged out.
   useEffect(() => {
