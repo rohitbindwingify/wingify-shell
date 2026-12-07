@@ -52,6 +52,7 @@ import {
 } from "@/data/shopifyConnect";
 import AppSettings, {
   LastSyncDetails,
+  ThemeEmbedSetup,
   SyncProgress,
   syncMinutesLeft,
   type LastSync,
@@ -921,7 +922,9 @@ function DoneCard({
             <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
               {syncRunning
                 ? "Shopper tracking is already on. Your catalog is now syncing in the background. You can close this app, nothing is lost and you don't need to come back to finish it."
-                : "Your products and shopper activity now flow to Wingify Commerce on their own."}
+                : tag === "on"
+                  ? "Your products and shopper activity now flow to Wingify Commerce on their own."
+                  : "Your products and shopper activity now flow to Wingify Commerce. One step left: turn it on in your theme so shoppers see it."}
             </p>
           </div>
           <ConnectionVisual linked siteName={`${site.name} · Site ID ${site.siteId}`} />
@@ -948,43 +951,28 @@ function DoneCard({
         </CardContent>
       </Card>
 
-      <Card className="rounded-2xl shadow-sm">
-        <CardContent className="flex flex-wrap items-center justify-between gap-5 p-8">
-          <div className="min-w-0 max-w-md space-y-1">
+      <Card className={cn("rounded-2xl shadow-sm", tag !== "on" && "border-foreground")}>
+        <CardContent className="flex flex-col gap-6 p-8">
+          <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-medium text-foreground">
-                {tag === "on" && !firstSync
-                  ? "Live on your storefront"
+              <p className="text-base font-semibold tracking-tight text-foreground">
+                {tag !== "on"
+                  ? "Turn on Wingify Commerce in your theme"
                   : firstSync
-                    ? "While you wait: get your storefront ready"
-                    : "Last step: make it live on your storefront"}
+                    ? "Saved in your theme"
+                    : "Live on your storefront"}
               </p>
               <Badge tone={tag === "on" && !firstSync ? "green" : "amber"} size="sm">
-                {tag !== "on" ? "Not live yet" : waitingOnSync ? "Turns on after sync" : "Live"}
+                {tag !== "on" ? "Required" : waitingOnSync ? "Turns on after sync" : "Live"}
               </Badge>
             </div>
-            <p className="text-sm text-muted-foreground">
-              {tag === "on"
-                ? waitingOnSync
-                  ? "Published. The block stays hidden from shoppers until the sync finishes, then switches on by itself."
-                  : "Shoppers now see Wingify search and recommendations on every page."
-                : tag === "opened"
-                  ? "In the theme editor, press Save. Then come back and confirm."
-                  : firstSync
-                    ? "Publish the Wingify Commerce block now. Shoppers won't see it until your catalog is ready, so nobody sees half a catalog."
-                    : "We've added the Wingify Commerce block to your theme. Open the theme editor and press Save to publish it."}
-            </p>
+            {tag !== "on" ? (
+              <p className="text-sm text-muted-foreground">
+                One step in Shopify, about a minute. Search and recommendations don't work without it.
+              </p>
+            ) : null}
           </div>
-          {tag === "off" ? (
-            <Button variant="outline" className="gap-1.5" onClick={() => setTag("opened")}>
-              Open theme editor
-              <ExternalLink className="size-4" strokeWidth={1.75} aria-hidden />
-            </Button>
-          ) : tag === "opened" ? (
-            <Button variant="outline" onClick={() => setTag("on")}>
-              I've saved my theme
-            </Button>
-          ) : null}
+          <ThemeEmbedSetup tag={tag} onTagChange={setTag} firstSync={firstSync} />
         </CardContent>
       </Card>
 

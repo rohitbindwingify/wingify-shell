@@ -195,6 +195,117 @@ export function LastSyncDetails({ last }: { last: LastSync }) {
   );
 }
 
+const THEME_STEPS = [
+  {
+    title: "Open the theme editor",
+    body: "It opens on App embeds with Wingify Commerce already switched on.",
+  },
+  { title: "Press Save", body: "Top right of the theme editor. Nothing else to change." },
+  { title: "Come back and check", body: "We confirm the embed is live in your theme." },
+];
+
+/**
+ * The theme app embed. Shopify only runs app code that is turned on in the theme,
+ * so without this step search and recommendations never reach shoppers, even
+ * though the store is connected. Explains why, gives the steps and verifies.
+ */
+export function ThemeEmbedSetup({
+  tag,
+  onTagChange,
+  firstSync,
+}: {
+  tag: TagState;
+  onTagChange: (t: TagState) => void;
+  firstSync: boolean;
+}) {
+  const [checking, setChecking] = useState(false);
+
+  useEffect(() => {
+    if (!checking) return;
+    const t = window.setTimeout(() => {
+      setChecking(false);
+      onTagChange("on");
+    }, 1200);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checking]);
+
+  if (tag === "on") {
+    return (
+      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <Check className="mt-0.5 size-4 shrink-0 text-foreground" strokeWidth={2} aria-hidden />
+        {firstSync
+          ? "Saved in your theme. Search and recommendations switch on for shoppers by themselves when the catalog sync finishes."
+          : "The app embed is on in your theme. Shoppers see Wingify search and recommendations on every page."}
+      </p>
+    );
+  }
+
+  const current = tag === "off" ? 0 : 1;
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2 rounded-xl border border-border bg-muted/40 p-4">
+        <p className="text-sm font-medium text-foreground">Why this matters</p>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          Shopify only runs app code that's turned on in your theme. Until the Wingify
+          Commerce app embed is saved there, shoppers keep seeing Shopify's default search
+          and no recommendations, even though your store is connected.
+          {firstSync ? " You can do it now: shoppers won't see anything until your catalog finishes syncing." : ""}
+        </p>
+      </div>
+
+      <ol className="space-y-4">
+        {THEME_STEPS.map((step, i) => {
+          const state = i < current ? "done" : i === current || (current === 1 && i === 2) ? "now" : "next";
+          return (
+            <li key={step.title} className="flex items-start gap-3">
+              <span
+                className={cn(
+                  "flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium tabular-nums",
+                  state === "done" && "border-foreground bg-foreground text-background",
+                  state === "now" && "border-foreground text-foreground",
+                  state === "next" && "border-dashed border-border text-muted-foreground"
+                )}
+                aria-hidden
+              >
+                {state === "done" ? <Check className="size-3.5" strokeWidth={2.5} /> : i + 1}
+              </span>
+              <div className="space-y-0.5 pt-0.5">
+                <p className={cn("text-sm font-medium", state === "next" ? "text-muted-foreground" : "text-foreground")}>
+                  {step.title}
+                </p>
+                <p className="text-sm text-muted-foreground">{step.body}</p>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+
+      <div className="flex flex-wrap items-center gap-3">
+        {tag === "off" ? (
+          <Button className="gap-1.5" onClick={() => onTagChange("opened")}>
+            Open theme editor
+            <ExternalLink className="size-4" strokeWidth={1.75} aria-hidden />
+          </Button>
+        ) : (
+          <>
+            <Button className="gap-1.5" disabled={checking} onClick={() => setChecking(true)}>
+              {checking ? (
+                <RefreshCw className="size-4 animate-spin" strokeWidth={1.75} aria-hidden />
+              ) : null}
+              {checking ? "Checking your theme…" : "Check my theme"}
+            </Button>
+            <Button variant="ghost" className="gap-1.5" disabled={checking}>
+              Open theme editor again
+              <ExternalLink className="size-4" strokeWidth={1.75} aria-hidden />
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 type Confirm = "disconnect" | "switch" | "site" | null;
 
 function Section({
@@ -462,19 +573,7 @@ export default function AppSettings({
 
       <Section
         title="Storefront"
-        description="The Wingify Commerce block in your theme shows search and recommendations to shoppers."
-        footer={
-          tag === "on" ? null : tag === "opened" ? (
-            <Button variant="outline" onClick={() => onTagChange("on")}>
-              I've saved my theme
-            </Button>
-          ) : (
-            <Button variant="outline" className="gap-1.5" onClick={() => onTagChange("opened")}>
-              Open theme editor
-              <ExternalLink className="size-4" strokeWidth={1.75} aria-hidden />
-            </Button>
-          )
-        }
+        description="Required. Search and recommendations only reach shoppers once the Wingify Commerce app embed is on in your theme."
       >
         <dl className="space-y-4">
           <Row label="Status">
@@ -482,20 +581,8 @@ export default function AppSettings({
               {tag !== "on" ? "Not live yet" : firstSync ? "Turns on after sync" : "Live"}
             </Badge>
           </Row>
-          {tag === "on" && firstSync ? (
-            <p className="text-sm text-muted-foreground">
-              The block is published but stays hidden from shoppers until the catalog sync
-              finishes, so nobody sees half a catalog. It switches on by itself.
-            </p>
-          ) : null}
-          {tag === "on" ? null : (
-            <p className="text-sm text-muted-foreground">
-              {tag === "opened"
-                ? "In the theme editor, press Save. Then come back and confirm."
-                : "The block is added to your theme. Press Save in the theme editor to publish it."}
-            </p>
-          )}
         </dl>
+        <ThemeEmbedSetup tag={tag} onTagChange={onTagChange} firstSync={firstSync} />
       </Section>
 
       <Separator />
