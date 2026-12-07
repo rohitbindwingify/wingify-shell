@@ -3,7 +3,7 @@
 // picked inline, setup runs by itself with live progress. Every state — loading,
 // empty, pending, error, success — lives on this one screen.
 // Client-side only: timers stand in for merch-api calls.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -11,6 +11,7 @@ import {
   Circle,
   Clock,
   ExternalLink,
+  Link2,
   Lock,
   RefreshCw,
 } from "@/components/icons/protoLucide";
@@ -43,9 +44,9 @@ import {
   SHOPIFY_STORE,
   SIGNED_IN_AS,
   type CommerceSite,
-  type ConnectDesign,
   type ConnectScenario,
 } from "@/data/shopifyConnect";
+import { AppMark } from "./StoreAdminFrame";
 
 export type Phase =
   | "detecting"
@@ -68,19 +69,29 @@ function Spinner({ className }: { className?: string }) {
 
 type StepState = "done" | "active" | "upcoming";
 
+type StepModel = {
+  state: StepState;
+  summary?: string;
+  onChange?: () => void;
+  content: React.ReactNode;
+};
+
 /** What each step does, shown while it is still upcoming so nothing is hidden. */
 const STEP_COPY = [
   {
     title: "Log in",
+    time: "10 seconds",
     preview: "Log in with your Wingify Commerce account. Nothing to copy or type.",
   },
   {
-    title: "Pick site",
+    title: "Pick your site",
+    time: "5 seconds",
     preview: "Choose the Wingify Commerce site for this store. We suggest the one that matches your domain.",
   },
   {
     title: "Automatic setup",
-    preview: "We link the store, add tracking and sync your catalog. About a minute, nothing to do.",
+    time: "About a minute",
+    preview: "We link the store, add tracking and sync your catalog. Nothing for you to do.",
   },
 ] as const;
 
@@ -105,169 +116,146 @@ function TimelineStep({
 }) {
   const copy = STEP_COPY[index];
   return (
-    <li className="grid grid-cols-[28px_minmax(0,1fr)] gap-x-4">
+    <li className="grid grid-cols-[32px_minmax(0,1fr)] gap-x-5">
       <div className="flex flex-col items-center">
         <span
           className={cn(
-            "flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-medium",
-            state === "done" && "border-foreground bg-foreground text-background",
-            state === "active" && "border-foreground bg-background text-foreground",
-            state === "upcoming" && "border-border bg-background text-muted-foreground"
+            "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors duration-300",
+            state === "done" && "bg-foreground text-background",
+            state === "active" &&
+              "bg-background text-foreground ring-1 ring-foreground outline outline-[5px] outline-muted",
+            state === "upcoming" &&
+              "border border-dashed border-muted-foreground/40 bg-background text-muted-foreground"
           )}
           aria-hidden
         >
-          {state === "done" ? <Check className="size-3.5" strokeWidth={2.5} /> : index + 1}
+          {state === "done" ? <Check className="size-4" strokeWidth={2.5} /> : index + 1}
         </span>
-        {last ? null : <span className="mt-2 w-px flex-1 bg-border" aria-hidden />}
+        {last ? null : (
+          <span
+            className={cn(
+              "my-2 w-px flex-1 transition-colors duration-300",
+              state === "done" ? "bg-foreground" : "bg-border"
+            )}
+            aria-hidden
+          />
+        )}
       </div>
 
-      <div className={cn("min-w-0", last ? "pb-0" : "pb-8")}>
-        <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
+      <div className={cn("min-w-0", last ? "pb-0" : state === "active" ? "pb-12" : "pb-9")}>
+        <div className="flex min-h-8 items-center gap-3">
           <p
             className={cn(
-              "text-sm font-medium",
+              "text-[15px] font-semibold tracking-tight",
               state === "upcoming" ? "text-muted-foreground" : "text-foreground"
             )}
             aria-current={state === "active" ? "step" : undefined}
           >
             {copy.title}
           </p>
-          {state === "done" && summary ? (
-            <span className="text-sm text-muted-foreground">{summary}</span>
-          ) : null}
-          {state === "done" && onChange ? (
-            <Button variant="link" className="h-auto p-0 text-sm" onClick={onChange}>
-              Change
-            </Button>
-          ) : null}
-          {state === "upcoming" && index > 0 ? (
-            <span className="text-xs text-muted-foreground">After step {index}</span>
-          ) : null}
+          {state === "done" ? (
+            <span className="text-xs text-muted-foreground">Done</span>
+          ) : (
+            <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Clock className="size-3.5" strokeWidth={1.75} aria-hidden />
+              {copy.time}
+            </span>
+          )}
         </div>
-        {state === "upcoming" ? (
-          <p className="mt-1 max-w-xl text-sm text-muted-foreground">{copy.preview}</p>
+
+        {state === "done" && summary ? (
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="truncate text-sm text-muted-foreground">{summary}</p>
+            {onChange ? (
+              <Button
+                variant="link"
+                className="h-auto p-0 text-sm text-foreground underline-offset-4"
+                onClick={onChange}
+              >
+                Change
+              </Button>
+            ) : null}
+          </div>
         ) : null}
-        {state === "active" ? <div className="mt-4">{children}</div> : null}
+        {state === "upcoming" ? (
+          <p className="mt-1 max-w-lg text-sm leading-relaxed text-muted-foreground">
+            {copy.preview}
+          </p>
+        ) : null}
+        {state === "active" ? <div className="mt-5">{children}</div> : null}
       </div>
     </li>
   );
 }
 
-type StepModel = {
-  state: StepState;
-  summary?: string;
-  onChange?: () => void;
-  content: ReactNode;
-};
-
-function StepMarker({ index, state }: { index: number; state: StepState }) {
+/** Store monogram, as the store admin shows it. */
+function StoreMark({ initials, className }: { initials: string; className?: string }) {
   return (
     <span
-      className={cn(
-        "flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-medium",
-        state === "done" && "border-foreground bg-foreground text-background",
-        state === "active" && "border-foreground bg-background text-foreground",
-        state === "upcoming" && "border-border bg-background text-muted-foreground"
-      )}
       aria-hidden
+      className={cn(
+        "flex size-10 shrink-0 items-center justify-center rounded-xl bg-foreground text-xs font-semibold tracking-wide text-background",
+        className
+      )}
     >
-      {state === "done" ? <Check className="size-3.5" strokeWidth={2.5} /> : index + 1}
+      {initials}
     </span>
   );
 }
 
-/** Title, then what the step did / does / will do. Shared by designs B and C. */
-function StepHeading({ index, step }: { index: number; step: StepModel }) {
-  const copy = STEP_COPY[index];
+/** The store on the left, Wingify Commerce on the right, and the link between them. */
+function ConnectionVisual({ linked = false, siteName }: { linked?: boolean; siteName?: string }) {
   return (
-    <div className="min-w-0 space-y-1">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <p
-          className={cn(
-            "text-sm font-medium",
-            step.state === "upcoming" ? "text-muted-foreground" : "text-foreground"
-          )}
-          aria-current={step.state === "active" ? "step" : undefined}
-        >
-          {copy.title}
-        </p>
-        {step.state === "done" && step.onChange ? (
-          <Button variant="link" className="h-auto p-0 text-sm" onClick={step.onChange}>
-            Change
-          </Button>
-        ) : null}
-        {step.state === "active" ? (
-          <Badge variant="outline" className="font-normal">Now</Badge>
-        ) : null}
+    <div className="flex items-center gap-4 rounded-xl border border-border bg-muted/30 p-4">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <StoreMark initials={SHOPIFY_STORE.initials} />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-foreground">{SHOPIFY_STORE.name}</p>
+          <p className="truncate text-xs text-muted-foreground">{SHOPIFY_STORE.domain}</p>
+        </div>
       </div>
-      {step.state === "done" && step.summary ? (
-        <p className="text-sm text-muted-foreground">{step.summary}</p>
-      ) : null}
-      {step.state === "upcoming" ? (
-        <p className="text-sm text-muted-foreground">{copy.preview}</p>
-      ) : null}
+      <div className="flex shrink-0 items-center" aria-hidden>
+        <span
+          className={cn(
+            "w-5 border-t sm:w-8",
+            linked ? "border-foreground" : "border-dashed border-muted-foreground/40"
+          )}
+        />
+        <span
+          className={cn(
+            "flex size-7 items-center justify-center rounded-full",
+            linked ? "bg-foreground text-background" : "border border-border bg-background text-muted-foreground"
+          )}
+        >
+          {linked ? (
+            <Check className="size-3.5" strokeWidth={2.5} />
+          ) : (
+            <Link2 className="size-3.5" strokeWidth={1.75} />
+          )}
+        </span>
+        <span
+          className={cn(
+            "w-5 border-t sm:w-8",
+            linked ? "border-foreground" : "border-dashed border-muted-foreground/40"
+          )}
+        />
+      </div>
+      <div className="flex shrink-0 items-center justify-end gap-3 text-right">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-foreground">Wingify Commerce</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {linked && siteName ? siteName : "Your account"}
+          </p>
+        </div>
+        <AppMark className="size-10 rounded-xl" />
+      </div>
     </div>
-  );
-}
-
-/** Design B: a pinned checklist (all steps + help) on the left, the current step on the right. */
-function RailLayout({ steps, help }: { steps: StepModel[]; help?: ReactNode }) {
-  const activeIndex = Math.max(0, steps.findIndex((s) => s.state === "active"));
-  return (
-    <div className="grid items-start gap-10 lg:grid-cols-[280px_minmax(0,1fr)]">
-      <aside className="flex flex-col gap-6 lg:sticky lg:top-6">
-        <ol className="flex flex-col" aria-label="Connect steps">
-          {steps.map((step, i) => (
-            <li
-              key={i}
-              className={cn(
-                "grid grid-cols-[28px_minmax(0,1fr)] gap-x-3 rounded-xl px-3 py-3",
-                step.state === "active" && "bg-background shadow-sm ring-1 ring-border"
-              )}
-            >
-              <StepMarker index={i} state={step.state} />
-              <StepHeading index={i} step={step} />
-            </li>
-          ))}
-        </ol>
-        {help ? <div className="border-t border-border px-3 pt-5">{help}</div> : null}
-      </aside>
-      <section className="min-w-0 space-y-3">
-        <p className="text-xs font-medium text-muted-foreground">
-          Step {activeIndex + 1} of {steps.length}
-        </p>
-        {steps[activeIndex]?.content}
-      </section>
-    </div>
-  );
-}
-
-/** Design C: one checklist card; the current step opens inside it, the rest stay one line. */
-function ChecklistLayout({ steps }: { steps: StepModel[] }) {
-  return (
-    <Card className="shadow-none">
-      <ol className="divide-y divide-border" aria-label="Connect steps">
-        {steps.map((step, i) => (
-          <li key={i} className="px-6 py-5">
-            <div className="grid grid-cols-[28px_minmax(0,1fr)] gap-x-4">
-              <StepMarker index={i} state={step.state} />
-              <StepHeading index={i} step={step} />
-            </div>
-            {step.state === "active" ? (
-              <div className="pl-11 pt-4 [&>*]:border-0 [&>*]:bg-transparent [&>*]:shadow-none [&>*>*]:px-0 [&>*>*]:pb-0 [&>*>*]:pt-0">
-                {step.content}
-              </div>
-            ) : null}
-          </li>
-        ))}
-      </ol>
-    </Card>
   );
 }
 
 function DetectingCard({ reinstall }: { reinstall: boolean }) {
   return (
-    <Card className="shadow-none">
+    <Card className="rounded-2xl shadow-sm">
       <CardContent className="flex flex-col gap-5 p-8" aria-busy="true">
         <div className="flex items-center gap-3">
           <Spinner />
@@ -300,34 +288,32 @@ function LoginCard({
   onRequest: () => void;
 }) {
   return (
-    <Card className="shadow-none">
-      <CardContent className="flex flex-col items-start gap-6 p-8">
-        <div className="space-y-1.5">
-          <h2 className="text-lg font-semibold text-foreground">
+    <Card className="overflow-hidden rounded-2xl shadow-sm">
+      <CardContent className="flex flex-col gap-7 p-8">
+        <div className="space-y-2">
+          <h2 className="text-xl font-semibold tracking-tight text-foreground">
             Connect your Wingify Commerce account
           </h2>
-          <p className="max-w-lg text-sm text-muted-foreground">
-            Log in with your usual Wingify Commerce account and pick the site
-            for this store. We already know which store this is, so there's
-            nothing to copy or type.
+          <p className="max-w-lg text-sm leading-relaxed text-muted-foreground">
+            Log in once and we'll handle the rest. We already know which store
+            this is, so there's nothing to copy or type.
           </p>
         </div>
-        <div className="flex w-full items-center gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3">
-          <span className="text-xs text-muted-foreground">This store</span>
-          <span className="truncate text-sm font-medium text-foreground">
-            {SHOPIFY_STORE.domain}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-4">
-          <Button onClick={onLogin} className="gap-1.5">
+        <ConnectionVisual />
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <Button onClick={onLogin} size="lg" className="gap-2 px-6">
             Log in to Wingify Commerce
             <ArrowRight className="size-4" strokeWidth={1.75} aria-hidden />
           </Button>
-          <Button variant="link" className="h-auto p-0" onClick={onRequest}>
+          <Button variant="link" className="h-auto p-0 text-foreground underline-offset-4" onClick={onRequest}>
             No account? Request access
           </Button>
         </div>
       </CardContent>
+      <div className="flex items-center gap-2 border-t border-border bg-muted/30 px-8 py-3.5 text-xs text-muted-foreground">
+        <Lock className="size-3.5" strokeWidth={1.75} aria-hidden />
+        Login opens in a small window. You stay in your store admin the whole time.
+      </div>
     </Card>
   );
 }
@@ -431,26 +417,39 @@ function LoginDialog({
   );
 }
 
+function initialsOf(name: string) {
+  return name
+    .split(" ")
+    .filter((w) => /^[A-Za-z]/.test(w))
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
+}
+
 function SiteOption({ site, selected }: { site: CommerceSite; selected: boolean }) {
   const blocked = Boolean(site.blockedReason);
   return (
     <Label
       htmlFor={`site-${site.id}`}
       className={cn(
-        "flex items-start gap-3 rounded-lg border px-4 py-3.5 font-normal transition-colors",
+        "flex items-center gap-4 rounded-xl border bg-background px-4 py-3.5 font-normal transition-all",
         blocked
-          ? "cursor-not-allowed border-border opacity-60"
+          ? "cursor-not-allowed border-border"
           : "cursor-pointer hover:border-border-hover",
-        selected && !blocked ? "border-foreground" : "border-border"
+        selected && !blocked ? "border-foreground shadow-sm" : "border-border"
       )}
     >
-      <RadioGroupItem
-        id={`site-${site.id}`}
-        value={site.id}
-        disabled={blocked}
-        className="mt-0.5"
-      />
-      <span className="min-w-0 flex-1">
+      <RadioGroupItem id={`site-${site.id}`} value={site.id} disabled={blocked} />
+      <span
+        aria-hidden
+        className={cn(
+          "flex size-9 shrink-0 items-center justify-center rounded-lg text-[11px] font-semibold",
+          blocked ? "bg-muted text-muted-foreground" : "bg-muted text-foreground"
+        )}
+      >
+        {initialsOf(site.name)}
+      </span>
+      <span className={cn("min-w-0 flex-1", blocked && "opacity-60")}>
         <span className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium text-foreground">{site.name}</span>
           {site.matchesStore ? (
@@ -461,9 +460,13 @@ function SiteOption({ site, selected }: { site: CommerceSite; selected: boolean 
         </span>
         <span className="mt-0.5 block truncate text-xs text-muted-foreground">
           {site.domain}
-          {site.blockedReason ? ` · ${site.blockedReason}` : ""}
         </span>
       </span>
+      {blocked ? (
+        <span className="hidden shrink-0 text-xs text-muted-foreground sm:block">
+          {site.blockedReason}
+        </span>
+      ) : null}
     </Label>
   );
 }
@@ -480,35 +483,47 @@ function ChooseCard({
   onRequest: () => void;
 }) {
   const site = COMMERCE_SITES.find((s) => s.id === siteId);
+  const available = COMMERCE_SITES.filter((s) => !s.blockedReason);
+  const blocked = COMMERCE_SITES.filter((s) => s.blockedReason);
   return (
-    <Card className="shadow-none">
-      <CardHeader className="gap-1 p-8 pb-5">
-        <CardTitle className="text-lg">Pick the site for this store</CardTitle>
-        <CardDescription>
-          Only sites with Wingify Commerce turned on can be linked.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6 p-8 pt-0">
+    <Card className="overflow-hidden rounded-2xl shadow-sm">
+      <CardContent className="flex flex-col gap-6 p-8">
+        <div className="space-y-2">
+          <h2 className="text-xl font-semibold tracking-tight text-foreground">
+            Pick the site for {SHOPIFY_STORE.name}
+          </h2>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Only sites with Wingify Commerce turned on can be linked.
+          </p>
+        </div>
         <RadioGroup
           value={siteId}
           onValueChange={onSiteChange}
           className="gap-2.5"
           aria-label="Wingify Commerce site"
         >
-          {COMMERCE_SITES.map((s) => (
+          {available.map((s) => (
             <SiteOption key={s.id} site={s} selected={s.id === siteId} />
           ))}
+          {blocked.length ? (
+            <p className="pb-0.5 pt-3 text-xs font-medium text-muted-foreground">
+              Can't be linked
+            </p>
+          ) : null}
+          {blocked.map((s) => (
+            <SiteOption key={s.id} site={s} selected={false} />
+          ))}
         </RadioGroup>
-        <div className="flex flex-wrap items-center gap-4">
-          <Button onClick={onConnect} disabled={!site} className="gap-1.5">
-            Connect to {site?.name ?? "site"}
-            <ArrowRight className="size-4" strokeWidth={1.75} aria-hidden />
-          </Button>
-          <Button variant="link" className="h-auto p-0" onClick={onRequest}>
-            My site isn't listed
-          </Button>
-        </div>
       </CardContent>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border bg-muted/30 px-8 py-5">
+        <Button onClick={onConnect} disabled={!site} size="lg" className="gap-2 px-6">
+          Connect to {site?.name ?? "site"}
+          <ArrowRight className="size-4" strokeWidth={1.75} aria-hidden />
+        </Button>
+        <Button variant="link" className="h-auto p-0 text-foreground underline-offset-4" onClick={onRequest}>
+          My site isn't listed
+        </Button>
+      </div>
     </Card>
   );
 }
@@ -534,7 +549,7 @@ function RequestCard({
   }, [sending]);
 
   return (
-    <Card className="shadow-none">
+    <Card className="rounded-2xl shadow-sm">
       <CardContent className="flex flex-col items-start gap-6 p-8">
         <span className="flex size-10 items-center justify-center rounded-full bg-muted">
           <Lock className="size-4 text-muted-foreground" strokeWidth={1.75} aria-hidden />
@@ -581,7 +596,7 @@ function RequestCard({
 
 function RequestedCard({ email, onCheck }: { email: string; onCheck: () => void }) {
   return (
-    <Card className="shadow-none">
+    <Card className="rounded-2xl shadow-sm">
       <CardContent className="flex flex-col items-start gap-6 p-8">
         <Badge tone="amber" size="md">
           <Clock className="size-3" strokeWidth={2} aria-hidden />
@@ -644,16 +659,36 @@ function SetupCard({
   onRetry: () => void;
 }) {
   return (
-    <Card className="shadow-none">
-      <CardHeader className="gap-1 p-8 pb-5">
-        <CardTitle className="text-lg">
-          {reinstall ? `Reconnecting to ${site.name}` : `Setting up ${site.name}`}
-        </CardTitle>
-        <CardDescription>
-          {reinstall
-            ? "This store was connected before, so there's no login and nothing to pick."
-            : "This runs by itself and takes under a minute. You can leave this page."}
-        </CardDescription>
+    <Card className="rounded-2xl shadow-sm">
+      <CardHeader className="gap-2 p-8 pb-6">
+        <div className="flex items-start justify-between gap-6">
+          <div className="space-y-2">
+            <CardTitle className="text-xl tracking-tight">
+              {reinstall ? `Reconnecting to ${site.name}` : `Setting up ${site.name}`}
+            </CardTitle>
+            <CardDescription className="leading-relaxed">
+              {reinstall
+                ? "This store was connected before, so there's no login and nothing to pick."
+                : "This runs by itself and takes under a minute. You can leave this page."}
+            </CardDescription>
+          </div>
+          <span className="shrink-0 pt-1 text-sm font-medium tabular-nums text-foreground">
+            {Math.round((Math.min(active, SETUP_STEPS.length) / SETUP_STEPS.length) * 100)}%
+          </span>
+        </div>
+        <div
+          className="mt-3 h-1 overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={SETUP_STEPS.length}
+          aria-valuenow={Math.min(active, SETUP_STEPS.length)}
+          aria-label="Setup progress"
+        >
+          <div
+            className="h-full rounded-full bg-foreground transition-all duration-700 ease-out"
+            style={{ width: `${(Math.min(active, SETUP_STEPS.length) / SETUP_STEPS.length) * 100}%` }}
+          />
+        </div>
       </CardHeader>
       <CardContent className="space-y-6 p-8 pt-0">
         <ol className="space-y-1" aria-live="polite">
@@ -719,24 +754,20 @@ function DoneCard({ site }: { site: CommerceSite }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <Card className="shadow-none">
+      <Card className="rounded-2xl shadow-sm">
         <CardContent className="flex flex-col gap-6 p-8">
-          <div className="flex items-start gap-4">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background">
-              <Check className="size-5" strokeWidth={2.5} aria-hidden />
-            </span>
-            <div className="space-y-1">
-              <h2 className="text-lg font-semibold text-foreground">
-                {SHOPIFY_STORE.name} is connected
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                Products and storefront events now flow to Wingify Commerce on
-                their own. Reinstalling the app reconnects it automatically.
-              </p>
-            </div>
+          <div className="space-y-2">
+            <h2 className="text-xl font-semibold tracking-tight text-foreground">
+              {SHOPIFY_STORE.name} is connected
+            </h2>
+            <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
+              Products and storefront events now flow to Wingify Commerce on
+              their own. Reinstalling the app reconnects it automatically.
+            </p>
           </div>
+          <ConnectionVisual linked siteName={`${site.name} · Site ID ${site.siteId}`} />
           <Separator />
-          <dl className="grid gap-x-10 gap-y-4 sm:grid-cols-2">
+          <dl className="grid gap-x-10 gap-y-5 sm:grid-cols-2">
             {[
               ["Wingify Commerce site", `${site.name} · Site ID ${site.siteId}`],
               ["Account", SIGNED_IN_AS],
@@ -759,7 +790,7 @@ function DoneCard({ site }: { site: CommerceSite }) {
         </CardContent>
       </Card>
 
-      <Card className="shadow-none">
+      <Card className="rounded-2xl shadow-sm">
         <CardContent className="flex flex-wrap items-center justify-between gap-5 p-8">
           <div className="min-w-0 max-w-md space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -804,14 +835,9 @@ function DoneCard({ site }: { site: CommerceSite }) {
 
 export default function ConnectFlow({
   scenario,
-  design = "timeline",
-  help,
   onPhaseChange,
 }: {
   scenario: ConnectScenario;
-  design?: ConnectDesign;
-  /** Help links; design B pins them under its checklist. */
-  help?: ReactNode;
   onPhaseChange?: (phase: Phase) => void;
 }) {
   const reinstall = scenario === "reinstall";
@@ -970,12 +996,10 @@ export default function ConnectFlow({
     { state: step3, content: step3Content },
   ];
 
-  let body: ReactNode;
-  if (phase === "done") body = <DoneCard site={site} />;
-  else if (design === "rail") body = <RailLayout steps={steps} help={help} />;
-  else if (design === "checklist") body = <ChecklistLayout steps={steps} />;
-  else
-    body = (
+  const body =
+    phase === "done" ? (
+      <DoneCard site={site} />
+    ) : (
       <ol className="flex flex-col" aria-label="Connect steps">
         {steps.map((step, i) => (
           <TimelineStep

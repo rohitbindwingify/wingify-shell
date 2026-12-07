@@ -1,6 +1,7 @@
-// @summary Stage 3 — the merchant opens Wingify Commerce in the store admin for the
-// first time: a short welcome (what the app does) on the same screen as the
-// connection, starting logged out. Once connected the page becomes the app home.
+// @summary Stage 4 — the merchant opens Wingify Commerce in the store admin for the
+// first time: a short welcome (what the app does) above the connect steps, starting
+// logged out. Help and docs sit in the app bar so they are always in reach.
+// Once connected the page becomes the app home.
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -12,10 +13,9 @@ import {
 } from "@/components/icons/protoLucide";
 import { Button } from "@/components/ui/button";
 import {
-  CONNECT_DESIGNS,
   MARKETPLACE_LISTING,
   SCENARIOS,
-  type ConnectDesign,
+  SHOPIFY_STORE,
   type ConnectScenario,
 } from "@/data/shopifyConnect";
 import ConnectFlow, { type Phase } from "./ConnectFlow";
@@ -25,72 +25,52 @@ import StoreAdminFrame, { AppMark } from "./StoreAdminFrame";
 /** One icon per feature, in the order of MARKETPLACE_LISTING.features. */
 const FEATURE_ICONS = [Search, SlidersHorizontal, Sparkles];
 
+/** What the app does: one calm strip, not three loud cards. */
 function WelcomeStrip() {
   return (
-    <section className="grid gap-3 sm:grid-cols-3" aria-label="What you get">
+    <section
+      className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-background sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+      aria-label="What you get"
+    >
       {MARKETPLACE_LISTING.features.map((f, i) => {
         const Icon = FEATURE_ICONS[i] ?? Sparkles;
         return (
-        <div key={f.title} className="space-y-1 rounded-xl border border-border bg-background px-5 py-4">
-          <span className="mb-3 flex size-8 items-center justify-center rounded-lg bg-muted">
-            <Icon className="size-4 text-foreground" strokeWidth={1.75} aria-hidden />
-          </span>
-          <p className="text-sm font-medium text-foreground">{f.title}</p>
-          <p className="text-xs text-muted-foreground">{f.body}</p>
-        </div>
+          <div key={f.title} className="flex flex-col gap-3 p-6">
+            <span className="flex size-9 items-center justify-center rounded-xl bg-muted">
+              <Icon className="size-4 text-foreground" strokeWidth={1.75} aria-hidden />
+            </span>
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-foreground">{f.title}</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">{f.body}</p>
+            </div>
+          </div>
         );
       })}
     </section>
   );
 }
 
-/** Help and docs. Always on screen; where it sits depends on the design option. */
-function HelpLinks({ layout }: { layout: "bar" | "stack" | "inline" }) {
-  if (layout === "bar") {
-    return (
-      <div className="ml-auto flex items-center gap-1">
-        <Button variant="ghost" size="sm" className="gap-1.5">
-          <LifeBuoy className="size-4" strokeWidth={1.75} aria-hidden />
-          Get help
-        </Button>
-        <Button variant="ghost" size="sm" className="gap-1.5">
-          <BookOpen className="size-4" strokeWidth={1.75} aria-hidden />
-          Read the docs
-        </Button>
-      </div>
-    );
-  }
-  if (layout === "stack") {
-    return (
-      <div className="space-y-3">
-        <p className="text-sm font-medium text-foreground">Need a hand?</p>
-        <div className="flex flex-col items-start gap-2">
-          <Button variant="outline" size="sm" className="gap-1.5">
-            <LifeBuoy className="size-4" strokeWidth={1.75} aria-hidden />
-            Contact support
-          </Button>
-          <Button variant="outline" size="sm" className="gap-1.5">
-            <BookOpen className="size-4" strokeWidth={1.75} aria-hidden />
-            Read the setup guide
-          </Button>
-        </div>
-      </div>
-    );
-  }
+/** Help and docs, pinned in the app bar so they never scroll away. */
+function HelpLinks() {
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <p className="mr-auto text-sm text-muted-foreground">
-        Stuck on a step? Our team usually replies within a few hours.
-      </p>
-      <Button variant="outline" size="sm" className="gap-1.5">
-        <BookOpen className="size-4" strokeWidth={1.75} aria-hidden />
-        Read the setup guide
-      </Button>
-      <Button variant="secondary" size="sm" className="gap-1.5">
+    <div className="ml-auto flex items-center gap-1">
+      <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground hover:text-foreground">
         <LifeBuoy className="size-4" strokeWidth={1.75} aria-hidden />
-        Contact support
+        Get help
+      </Button>
+      <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground hover:text-foreground">
+        <BookOpen className="size-4" strokeWidth={1.75} aria-hidden />
+        Read the docs
       </Button>
     </div>
+  );
+}
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+      {children}
+    </p>
   );
 }
 
@@ -98,18 +78,12 @@ export default function ShopifyAppPage() {
   const [params, setParams] = useSearchParams();
   const scenario: ConnectScenario =
     SCENARIOS.find((s) => s.value === params.get("scenario"))?.value ?? "new";
-  const design: ConnectDesign =
-    CONNECT_DESIGNS.find((d) => d.value === params.get("design"))?.value ?? "timeline";
-  const setParam = (key: string, value: string) => {
-    const next = new URLSearchParams(params);
-    next.set(key, value);
-    setParams(next, { replace: true });
-  };
   const [run, setRun] = useState(0);
   const [phase, setPhase] = useState<Phase>("detecting");
 
   const firstOpen = phase === "detecting" || phase === "login";
   const connected = phase === "done";
+  const showWelcome = firstOpen && scenario !== "reinstall";
 
   return (
     <>
@@ -119,52 +93,49 @@ export default function ShopifyAppPage() {
           <>
             <AppMark />
             <span className="text-sm font-medium text-foreground">Wingify Commerce</span>
-            {design === "timeline" ? <HelpLinks layout="bar" /> : null}
+            <HelpLinks />
           </>
         }
       >
-        <div
-          className={
-            design === "rail"
-              ? "mx-auto w-full max-w-6xl px-8 pb-32 pt-10"
-              : "mx-auto w-full max-w-4xl px-8 pb-32 pt-10"
-          }
-        >
-          <div className="flex flex-col gap-8">
-            <div className="space-y-1.5">
-              <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+        <div className="mx-auto w-full max-w-3xl px-8 pb-32 pt-10">
+          <header className="flex items-center gap-5">
+            <AppMark className="size-14 rounded-2xl shadow-sm" />
+            <div className="min-w-0 space-y-1">
+              <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-foreground">
                 {connected ? "Wingify Commerce" : "Welcome to Wingify Commerce"}
               </h1>
               <p className="text-sm text-muted-foreground">
                 {connected
-                  ? "Your store is connected. Here's where things stand."
-                  : "Thanks for installing. Connect your account and we'll set up the rest in about a minute."}
+                  ? `Search, merchandising and recommendations for ${SHOPIFY_STORE.name}.`
+                  : `Connect ${SHOPIFY_STORE.name} in three short steps. About a minute, start to finish.`}
               </p>
             </div>
-            {firstOpen && scenario !== "reinstall" ? <WelcomeStrip /> : null}
+          </header>
+
+          {showWelcome ? (
+            <div className="mt-8 space-y-3">
+              <SectionLabel>What you get</SectionLabel>
+              <WelcomeStrip />
+            </div>
+          ) : null}
+
+          <div className="mt-10 space-y-5">
+            {connected ? null : <SectionLabel>Connect your store</SectionLabel>}
             <ConnectFlow
               key={`${scenario}-${run}`}
               scenario={scenario}
-              design={design}
-              help={<HelpLinks layout="stack" />}
               onPhaseChange={setPhase}
             />
           </div>
         </div>
-        {design === "checklist" ? (
-          <div className="sticky bottom-0 border-t border-border bg-background/95 backdrop-blur">
-            <div className="mx-auto w-full max-w-4xl px-8 py-3">
-              <HelpLinks layout="inline" />
-            </div>
-          </div>
-        ) : null}
       </StoreAdminFrame>
       <PrototypeBar
         scenario={scenario}
-        onScenario={(s) => setParam("scenario", s)}
-        design={design}
-        onDesign={(d) => setParam("design", d)}
-        raised={design === "checklist"}
+        onScenario={(s) => {
+          const next = new URLSearchParams(params);
+          next.set("scenario", s);
+          setParams(next, { replace: true });
+        }}
         onRestart={() => setRun((n) => n + 1)}
       />
     </>
