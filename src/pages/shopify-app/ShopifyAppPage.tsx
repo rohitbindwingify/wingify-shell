@@ -3,6 +3,7 @@
 // connection, starting logged out. Once connected the page becomes the app home.
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { Search, SlidersHorizontal, Sparkles } from "@/components/icons/protoLucide";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -14,15 +15,24 @@ import ConnectFlow, { type Phase } from "./ConnectFlow";
 import PrototypeBar from "./PrototypeBar";
 import StoreAdminFrame, { AppMark } from "./StoreAdminFrame";
 
+/** One icon per feature, in the order of MARKETPLACE_LISTING.features. */
+const FEATURE_ICONS = [Search, SlidersHorizontal, Sparkles];
+
 function WelcomeStrip() {
   return (
     <section className="grid gap-3 sm:grid-cols-3" aria-label="What you get">
-      {MARKETPLACE_LISTING.features.map((f) => (
+      {MARKETPLACE_LISTING.features.map((f, i) => {
+        const Icon = FEATURE_ICONS[i] ?? Sparkles;
+        return (
         <div key={f.title} className="space-y-1 rounded-xl border border-border bg-background px-5 py-4">
+          <span className="mb-3 flex size-8 items-center justify-center rounded-lg bg-muted">
+            <Icon className="size-4 text-foreground" strokeWidth={1.75} aria-hidden />
+          </span>
           <p className="text-sm font-medium text-foreground">{f.title}</p>
           <p className="text-xs text-muted-foreground">{f.body}</p>
         </div>
-      ))}
+        );
+      })}
     </section>
   );
 }
