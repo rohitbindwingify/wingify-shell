@@ -109,8 +109,12 @@ export default function MarketplacePage() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background">
-      <header className="flex h-20 shrink-0 items-center gap-8 border-b border-border px-10 xl:px-44">
-        <span className="flex items-center gap-2 text-lg font-semibold tracking-tight text-foreground">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+      {/* Header shares the page container (max-w-7xl px-10) so the logo lines up
+          with the app column and the avatar with the media's right edge. */}
+      <header className="sticky top-0 z-10 border-b border-border bg-background">
+        <div className="mx-auto flex h-20 w-full max-w-7xl items-center gap-8 px-10">
+        <span className="flex shrink-0 items-center gap-2 text-lg font-semibold tracking-tight text-foreground">
           <span className="flex size-7 items-center justify-center rounded-md bg-foreground text-xs font-semibold text-background">
             S
           </span>
@@ -124,12 +128,12 @@ export default function MarketplacePage() {
           Browse apps
           <ChevronDown className="size-4" strokeWidth={1.75} aria-hidden />
         </span>
-        <span className="ml-auto flex size-11 items-center justify-center rounded-lg bg-muted text-sm text-foreground">
+        <span className="ml-auto flex size-11 shrink-0 items-center justify-center rounded-lg bg-muted text-sm text-foreground">
           TS
         </span>
+        </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-7xl px-10 pb-16 pt-14">
           <div className="grid gap-16 lg:grid-cols-[360px_minmax(0,1fr)]">
             <aside className="flex flex-col gap-6">
