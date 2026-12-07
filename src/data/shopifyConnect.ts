@@ -4,12 +4,12 @@
 
 /** The store Shopify tells the app about (from its signed session token). */
 export const SHOPIFY_STORE = {
-  name: "Test Store",
-  domain: "test-store-32rvcn6s.myshopify.com",
-  ownerEmail: "merchant@teststore.com",
+  name: "Louis Vuitton",
+  domain: "louis-vuitton.myshopify.com",
+  ownerEmail: "merchant@louisvuitton.com",
 };
 
-export const SIGNED_IN_AS = "merchant@teststore.com";
+export const SIGNED_IN_AS = "merchant@louisvuitton.com";
 
 export interface CommerceSite {
   id: string;
@@ -24,16 +24,16 @@ export interface CommerceSite {
 
 export const COMMERCE_SITES: CommerceSite[] = [
   {
-    id: "test-store",
-    name: "Test Store",
-    domain: "test-store-32rvcn6s.myshopify.com",
+    id: "louis-vuitton",
+    name: "Louis Vuitton",
+    domain: "louis-vuitton.myshopify.com",
     siteId: 4242,
     matchesStore: true,
   },
   {
     id: "staging",
-    name: "Test Store (staging)",
-    domain: "staging.teststore.com",
+    name: "Louis Vuitton (staging)",
+    domain: "staging.louisvuitton.com",
     siteId: 4243,
   },
   {

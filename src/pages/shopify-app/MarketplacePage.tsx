@@ -103,7 +103,7 @@ export default function MarketplacePage() {
           <ChevronDown className="size-4" strokeWidth={1.75} aria-hidden />
         </span>
         <span className="ml-auto flex size-11 shrink-0 items-center justify-center rounded-lg bg-muted text-sm text-foreground">
-          TS
+          LV
         </span>
         </div>
       </header>

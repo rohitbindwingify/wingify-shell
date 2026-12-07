@@ -71,7 +71,7 @@ function IconRail() {
         </span>
         <Bell className="size-4 text-background/55" strokeWidth={1.75} aria-hidden />
         <span className="mt-2 flex size-6 items-center justify-center rounded bg-background/20 text-[9px] font-semibold text-background">
-          TS
+          LV
         </span>
       </div>
     </aside>
@@ -91,7 +91,7 @@ function SettingsNav() {
       </div>
 
       <div className="mt-5 space-y-0.5 border-b border-background/10 px-3 pb-4">
-        <p className="text-sm text-background/80">Test Organization</p>
+        <p className="text-sm text-background/80">Louis Vuitton</p>
         <p className="text-xs text-background/50">3 stores</p>
         <p className="flex items-center gap-2 pt-3 text-sm text-background/80">
           <Users className="size-4" strokeWidth={1.75} aria-hidden />
@@ -105,7 +105,7 @@ function SettingsNav() {
           <p className="truncate text-xs text-background/50">{SHOPIFY_STORE.domain}</p>
         </div>
         <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-background/20 text-[10px] font-semibold text-background">
-          TS
+          LV
         </span>
       </div>
 

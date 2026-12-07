@@ -167,7 +167,7 @@ export default function StoreAdminFrame({
           <AdminNavItem label="Settings" icon={Settings} />
           <div className="flex items-center gap-2 px-2.5 py-1.5 text-sm text-background">
             <span className="flex size-5 items-center justify-center rounded bg-background/20 text-[9px] font-semibold">
-              TS
+              LV
             </span>
             <span className="truncate">{SHOPIFY_STORE.name}</span>
             <span className="rounded bg-background/15 px-1.5 text-[11px] text-background/70">
