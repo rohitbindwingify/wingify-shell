@@ -939,8 +939,8 @@ function DoneCard({
             <div>
               <dt className="text-xs text-muted-foreground">Shopper tracking</dt>
               <dd className="pt-0.5">
-                <Badge tone="green" size="md">
-                  Syncing
+                <Badge tone={syncRunning ? "neutral" : "green"} size="md">
+                  {syncRunning ? "Syncing" : "Active"}
                 </Badge>
               </dd>
             </div>
