@@ -65,7 +65,7 @@ import { AppMark } from "./StoreAdminFrame";
 const CATALOG_TOTAL = CATALOG.products;
 
 /** The estimate depends on catalog size, so say it about this store, not in general. */
-const SIZE_LINE = `With ${CATALOG.products.toLocaleString()} products and ${CATALOG.attributes} attributes, this could take up to 3 hours. Most stores take about ${CATALOG.typicalMinutes} minutes.`;
+const SIZE_LINE = `On average this takes 30 to 40 minutes. With ${CATALOG.products.toLocaleString()} products and ${CATALOG.attributes} attributes, it could take up to 3 hours.`;
 
 export type Phase =
   | "detecting"
@@ -746,7 +746,7 @@ function SetupCard({
               {failed
                 ? "One step needs a retry. Nothing done so far is lost."
                 : syncing && reinstall
-                  ? "Only changes sync, so this usually takes a few minutes."
+                  ? "Your catalog is syncing in the background. You can leave this page."
                   : syncing
                   ? `${SIZE_LINE} You can leave this page.`
                   : reinstall
@@ -990,7 +990,7 @@ function DoneCard({
                 {firstSync
                   ? "Search and recommendations go live when it finishes. Time left sharpens as it runs."
                   : syncRunning
-                  ? "Only changes sync, so this usually takes a few minutes."
+                  ? "Your catalog is syncing in the background."
                   : "Your catalog is in Wingify Commerce. Changes sync within minutes."}
               </p>
             </div>
