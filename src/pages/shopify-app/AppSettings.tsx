@@ -200,24 +200,6 @@ const LIVE_THEME = { name: "Dawn", version: "15.2" };
 
 type ItemState = "off" | "opened" | "checking" | "on";
 
-function StatusDot({ state }: { state: ItemState }) {
-  return (
-    <span
-      className={cn(
-        "flex size-6 shrink-0 items-center justify-center rounded-full border",
-        state === "on" && "border-foreground bg-foreground text-background",
-        state !== "on" && "border-foreground/40"
-      )}
-      aria-hidden
-    >
-      {state === "on" ? <Check className="size-3.5" strokeWidth={2.5} /> : null}
-      {state === "checking" ? (
-        <RefreshCw className="size-3 animate-spin text-foreground" strokeWidth={2} />
-      ) : null}
-    </span>
-  );
-}
-
 /**
  * Turning Wingify Commerce on in the Shopify theme. Built on how Shopify works:
  * - The app embed (search, results page, tracking) is off after install. Our deep link
@@ -271,7 +253,6 @@ export function ThemeEmbedSetup({
 
       <ul className="rounded-xl border border-border">
         <li className="flex flex-wrap items-start gap-4 p-5">
-          <StatusDot state={embed} />
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-medium text-foreground">Wingify Commerce app embed</p>
