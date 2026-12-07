@@ -78,7 +78,7 @@ export const SCENARIOS: { value: ConnectScenario; label: string }[] = [
 export const CONNECT_ERROR = {
   title: "We couldn't reach Wingify Commerce",
   cause: "The Commerce service didn't answer while issuing your token.",
-  action: "This is usually temporary. Retry — the steps already done are kept.",
+  action: "This is usually temporary. Retry, and the steps already done are kept.",
   code: "MERCH_API_UNREACHABLE",
 };
 
@@ -152,7 +152,7 @@ export const MARKETPLACE_LISTING = {
   tagline: "Search, merchandising and recommendations that learn from your shoppers.",
   headline: "Turn browsing into buying with search and recommendations that learn from every visit.",
   description:
-    "Wingify Commerce syncs your catalog and storefront events, then powers typo-tolerant search, merchandising rules and product recommendations on your theme. Connect your Wingify account once — there are no keys to copy and nothing to code. Results update as shoppers browse, and every block can be A/B tested from Wingify.",
+    "Wingify Commerce syncs your catalog and storefront events, then powers typo-tolerant search, merchandising rules and product recommendations on your theme. Connect your Wingify account once. There are no keys to copy and nothing to code. Results update as shoppers browse, and every block can be A/B tested from Wingify.",
   bullets: [
     "Search and filters ranked by what converts in your store",
     "Boost, bury and pin products across collections without theme edits",
@@ -232,17 +232,17 @@ export const INSTALL_SCOPES = [
     title: "View staff and contributor data",
     summary: "Store owner",
     details: [
-      "Store owner's name and email — to match you to your Wingify Commerce account",
+      "Store owner's name and email, to match you to your Wingify Commerce account",
     ],
   },
   {
     title: "View and edit store data",
     summary: "Products, Online Store, Customer events",
     details: [
-      "Products and collections (read) — to sync your catalog",
-      "Online Store themes (edit) — to add the Wingify Commerce app block",
-      "Customer events (edit) — to add the tracking pixel for page, product and purchase events",
-      "Metafields (edit) — to store your Wingify site ID on the shop",
+      "Products and collections (read), to sync your catalog",
+      "Online Store themes (edit), to add the Wingify Commerce app block",
+      "Customer events (edit), to add the tracking pixel for page, product and purchase events",
+      "Metafields (edit), to store your Wingify site ID on the shop",
     ],
   },
 ];

@@ -157,7 +157,7 @@ function LoginCard({
           </h2>
           <p className="max-w-lg text-sm text-muted-foreground">
             Log in with your usual Wingify Commerce account and pick the site
-            for this store. We already know which store this is — there's
+            for this store. We already know which store this is, so there's
             nothing to copy or type.
           </p>
         </div>
@@ -399,7 +399,7 @@ function RequestCard({
           </h2>
           <p className="max-w-lg text-sm text-muted-foreground">
             {empty
-              ? `${SIGNED_IN_AS} has no site with Wingify Commerce turned on. Ask our team to set one up — it usually takes a business day.`
+              ? `${SIGNED_IN_AS} has no site with Wingify Commerce turned on. Ask our team to set one up. It usually takes a business day.`
               : "Tell us where to reach you and we'll set up Wingify Commerce for this store. You'll connect it here in one click afterwards."}
           </p>
         </div>
@@ -444,7 +444,7 @@ function RequestedCard({ email, onCheck }: { email: string; onCheck: () => void 
         <div className="space-y-1.5">
           <h2 className="text-lg font-semibold text-foreground">Request sent</h2>
           <p className="max-w-lg text-sm text-muted-foreground">
-            We'll email {email} when your access is ready — usually within one
+            We'll email {email} when your access is ready, usually within one
             business day. Then come back to this app: log in once and the store
             connects.
           </p>

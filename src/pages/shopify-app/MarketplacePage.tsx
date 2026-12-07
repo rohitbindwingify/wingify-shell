@@ -2,6 +2,7 @@
 // Apps search. Layout follows the reference listing: app facts + Install on the left,
 // media on the right, description, pricing, reviews. Unbranded store chrome; the
 // app itself carries the Wingify bird. Ratings and reviews are prototype samples.
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Check,
@@ -18,6 +19,13 @@ import { AppMark } from "./StoreAdminFrame";
 
 const L = MARKETPLACE_LISTING;
 
+const LISTING_MEDIA = [
+  { src: "/shopify-app/listing/hero.svg", alt: "Search that learns from every shopper" },
+  { src: "/shopify-app/listing/screen-connect.svg", alt: "Connect in one click" },
+  { src: "/shopify-app/listing/screen-setup.svg", alt: "Setup runs by itself" },
+  { src: "/shopify-app/listing/screen-connected.svg", alt: "Connected in about a minute" },
+];
+
 function Stars({ count = 5, className }: { count?: number; className?: string }) {
   return (
     <span className={cn("flex items-center gap-0.5", className)} aria-hidden>
@@ -32,71 +40,37 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   return (
     <div className="space-y-1">
       <dt className="text-sm font-semibold text-foreground">{label}</dt>
-      <dd className="text-base text-muted-foreground">{children}</dd>
+      <dd className="text-sm text-muted-foreground">{children}</dd>
     </div>
   );
 }
 
-/** Grayscale hero: what the storefront looks like with Wingify Commerce. */
-function Hero() {
+/** Listing media are images: a hero plus app screenshots. Clicking a thumbnail
+ *  shows it large, like a real listing gallery. */
+function Gallery() {
+  const [selected, setSelected] = useState(0);
+  const main = LISTING_MEDIA[selected];
   return (
-    <div className="relative flex aspect-[16/9] overflow-hidden rounded-xl bg-foreground p-10 text-background">
-      <div className="flex w-1/2 flex-col justify-between">
-        <span className="flex items-center gap-2 text-sm">
-          <img src="/wingify-logo-dark.svg" alt="" className="size-5" />
-          Wingify Commerce
-        </span>
-        <div className="space-y-4">
-          <p className="text-4xl font-semibold leading-tight tracking-tight">
-            Search that learns from every shopper
-          </p>
-          <span className="block h-0.5 w-8 bg-background/60" />
-          <p className="max-w-xs text-sm text-background/75">
-            Smarter results, merchandising rules and recommendations on your
-            storefront.
-          </p>
-        </div>
-        <span />
-      </div>
-      <div className="flex w-1/2 flex-col justify-center gap-4 pl-8">
-        <div className="rounded-lg bg-background p-3 text-foreground shadow-lg">
-          <div className="flex h-8 items-center gap-2 rounded-md border border-border px-2 text-xs text-muted-foreground">
-            <Search className="size-3.5" strokeWidth={1.75} aria-hidden />
-            linen shirt
-          </div>
-          <div className="mt-3 grid grid-cols-3 gap-2">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="space-y-1.5">
-                <div className="aspect-square rounded-md bg-muted" />
-                <div className="h-1.5 w-3/4 rounded bg-muted" />
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="rounded-lg bg-background p-3 text-foreground shadow-lg">
-          <p className="text-xs font-medium">Frequently bought together</p>
-          <div className="mt-2 flex items-center gap-2">
-            <div className="size-10 rounded-md bg-muted" />
-            <span className="text-xs text-muted-foreground">+</span>
-            <div className="size-10 rounded-md bg-muted" />
-            <span className="ml-auto rounded-md bg-foreground px-2.5 py-1 text-[10px] text-background">
-              Add both
-            </span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Thumb({ label }: { label: string }) {
-  return (
-    <div className="flex flex-1 flex-col gap-2 rounded-lg border border-border bg-background p-3">
-      <p className="text-[10px] font-medium text-foreground">{label}</p>
-      <div className="h-1.5 w-2/3 rounded bg-muted" />
-      <div className="grid flex-1 grid-cols-2 gap-1.5">
-        <div className="rounded bg-muted" />
-        <div className="rounded bg-muted" />
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,3.2fr)_minmax(0,1fr)]">
+      <img
+        src={main.src}
+        alt={main.alt}
+        className="aspect-video w-full rounded-xl border border-border object-cover"
+      />
+      <div className="hidden flex-col justify-between gap-3 xl:flex">
+        {LISTING_MEDIA.map((m, i) =>
+          i === selected ? null : (
+            <button
+              key={m.src}
+              type="button"
+              onClick={() => setSelected(i)}
+              className="overflow-hidden rounded-lg border border-border transition-colors hover:border-foreground"
+              aria-label={`Show image: ${m.alt}`}
+            >
+              <img src={m.src} alt="" className="aspect-video w-full object-cover" />
+            </button>
+          )
+        )}
       </div>
     </div>
   );
@@ -135,16 +109,16 @@ export default function MarketplacePage() {
       </header>
 
         <div className="mx-auto w-full max-w-7xl px-10 pb-16 pt-14">
-          <div className="grid gap-16 lg:grid-cols-[360px_minmax(0,1fr)]">
-            <aside className="flex flex-col gap-6">
-              <div className="flex items-center gap-4">
-                <AppMark className="size-16 rounded-xl" />
-                <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          <div className="grid gap-14 lg:grid-cols-[300px_minmax(0,1fr)]">
+            <aside className="flex flex-col gap-5">
+              <div className="flex items-center gap-3">
+                <AppMark className="size-12 rounded-xl" />
+                <h1 className="text-lg font-semibold tracking-tight text-foreground">
                   Wingify Commerce
                 </h1>
               </div>
               <Separator />
-              <dl className="flex flex-col gap-6">
+              <dl className="flex flex-col gap-5">
                 <Fact label="Pricing">{L.pricing}</Fact>
                 <Fact label="Popular with stores like yours">
                   <span className="flex items-center gap-1.5">
@@ -163,20 +137,13 @@ export default function MarketplacePage() {
                   <span className="text-foreground underline">{L.developer}</span>
                 </Fact>
               </dl>
-              <Button onClick={install} className="h-14 w-full rounded-full text-base">
+              <Button onClick={install} className="h-11 w-full rounded-full text-sm">
                 Install
               </Button>
             </aside>
 
             <section className="flex flex-col gap-8">
-              <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_220px]">
-                <Hero />
-                <div className="hidden flex-col gap-4 xl:flex">
-                  {L.screenshots.map((s) => (
-                    <Thumb key={s} label={s} />
-                  ))}
-                </div>
-              </div>
+              <Gallery />
 
               <div className="space-y-5">
                 <h2 className="text-xl font-semibold text-foreground">{L.headline}</h2>
@@ -235,7 +202,7 @@ export default function MarketplacePage() {
           </div>
         </section>
 
-        <section className="mx-auto grid w-full max-w-7xl gap-16 px-10 pb-40 pt-16 lg:grid-cols-[360px_minmax(0,1fr)]">
+        <section className="mx-auto grid w-full max-w-7xl gap-16 px-10 pb-40 pt-16 lg:grid-cols-[300px_minmax(0,1fr)]">
           <div className="space-y-6">
             <h2 className="text-3xl font-semibold tracking-tight text-foreground">
               Reviews <span className="text-lg font-normal">({L.reviewCount})</span>

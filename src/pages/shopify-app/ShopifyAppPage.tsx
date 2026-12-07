@@ -89,7 +89,7 @@ export default function ShopifyAppPage() {
               <p className="text-sm text-muted-foreground">
                 {connected
                   ? "Your store is connected. Here's where things stand."
-                  : "Thanks for installing. Connect your account and we'll set up the rest — about a minute."}
+                  : "Thanks for installing. Connect your account and we'll set up the rest in about a minute."}
               </p>
             </div>
             {firstOpen && scenario !== "reinstall" ? <WelcomeStrip /> : null}
