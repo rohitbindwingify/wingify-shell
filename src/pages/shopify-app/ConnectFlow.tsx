@@ -948,6 +948,46 @@ function DoneCard({
       </Card>
 
       <Card className="rounded-2xl shadow-sm">
+        <CardContent className="flex flex-wrap items-center justify-between gap-5 p-8">
+          <div className="min-w-0 max-w-md space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-medium text-foreground">
+                {tag === "on" && !firstSync
+                  ? "Live on your storefront"
+                  : firstSync
+                    ? "While you wait: get your storefront ready"
+                    : "Last step: make it live on your storefront"}
+              </p>
+              <Badge tone={tag === "on" && !firstSync ? "green" : "amber"} size="sm">
+                {tag !== "on" ? "Not live yet" : waitingOnSync ? "Turns on after sync" : "Live"}
+              </Badge>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {tag === "on"
+                ? waitingOnSync
+                  ? "Published. The block stays hidden from shoppers until the sync finishes, then switches on by itself."
+                  : "Shoppers now see Wingify search and recommendations on every page."
+                : tag === "opened"
+                  ? "In the theme editor, press Save. Then come back and confirm."
+                  : firstSync
+                    ? "Publish the Wingify Commerce block now. Shoppers won't see it until your catalog is ready, so nobody sees half a catalog."
+                    : "We've added the Wingify Commerce block to your theme. Open the theme editor and press Save to publish it."}
+            </p>
+          </div>
+          {tag === "off" ? (
+            <Button variant="outline" className="gap-1.5" onClick={() => setTag("opened")}>
+              Open theme editor
+              <ExternalLink className="size-4" strokeWidth={1.75} aria-hidden />
+            </Button>
+          ) : tag === "opened" ? (
+            <Button variant="outline" onClick={() => setTag("on")}>
+              I've saved my theme
+            </Button>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Card className="rounded-2xl shadow-sm">
         <CardContent className="flex flex-col gap-6 p-8">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-xl space-y-1">
@@ -997,46 +1037,6 @@ function DoneCard({
                 <Switch id="notify-done" checked={notify} onCheckedChange={setNotify} />
               </div>
             </>
-          ) : null}
-        </CardContent>
-      </Card>
-
-      <Card className="rounded-2xl shadow-sm">
-        <CardContent className="flex flex-wrap items-center justify-between gap-5 p-8">
-          <div className="min-w-0 max-w-md space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-medium text-foreground">
-                {tag === "on" && !firstSync
-                  ? "Live on your storefront"
-                  : firstSync
-                    ? "While you wait: get your storefront ready"
-                    : "Last step: make it live on your storefront"}
-              </p>
-              <Badge tone={tag === "on" && !firstSync ? "green" : "amber"} size="sm">
-                {tag !== "on" ? "Not live yet" : waitingOnSync ? "Turns on after sync" : "Live"}
-              </Badge>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {tag === "on"
-                ? waitingOnSync
-                  ? "Published. The block stays hidden from shoppers until the sync finishes, then switches on by itself."
-                  : "Shoppers now see Wingify search and recommendations on every page."
-                : tag === "opened"
-                  ? "In the theme editor, press Save. Then come back and confirm."
-                  : firstSync
-                    ? "Publish the Wingify Commerce block now. Shoppers won't see it until your catalog is ready, so nobody sees half a catalog."
-                    : "We've added the Wingify Commerce block to your theme. Open the theme editor and press Save to publish it."}
-            </p>
-          </div>
-          {tag === "off" ? (
-            <Button variant="outline" className="gap-1.5" onClick={() => setTag("opened")}>
-              Open theme editor
-              <ExternalLink className="size-4" strokeWidth={1.75} aria-hidden />
-            </Button>
-          ) : tag === "opened" ? (
-            <Button variant="outline" onClick={() => setTag("on")}>
-              I've saved my theme
-            </Button>
           ) : null}
         </CardContent>
       </Card>
