@@ -746,7 +746,7 @@ function SetupCard({
               {failed
                 ? "One step needs a retry. Nothing done so far is lost."
                 : syncing && reinstall
-                  ? "Only changes sync, so this usually takes a few minutes."
+                  ? "Your catalog is syncing in the background. You can leave this page."
                   : syncing
                   ? `${SIZE_LINE} You can leave this page.`
                   : reinstall
@@ -990,7 +990,7 @@ function DoneCard({
                 {firstSync
                   ? "Search and recommendations go live when it finishes. Time left sharpens as it runs."
                   : syncRunning
-                  ? "Only changes sync, so this usually takes a few minutes."
+                  ? "Your catalog is syncing in the background."
                   : "Your catalog is in Wingify Commerce. Changes sync within minutes."}
               </p>
             </div>
