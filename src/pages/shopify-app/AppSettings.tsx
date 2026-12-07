@@ -189,7 +189,7 @@ export function LastSyncDetails({ last }: { last: LastSync }) {
       </dl>
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Check className="size-3.5 text-foreground" strokeWidth={2} aria-hidden />
-        Completed with no errors. New changes sync on their own.
+        No errors. New changes sync automatically.
       </p>
     </div>
   );
@@ -200,31 +200,12 @@ const LIVE_THEME = { name: "Dawn", version: "15.2" };
 
 type ItemState = "off" | "opened" | "checking" | "on";
 
-function StatusDot({ state }: { state: ItemState }) {
-  return (
-    <span
-      className={cn(
-        "flex size-6 shrink-0 items-center justify-center rounded-full border",
-        state === "on" && "border-foreground bg-foreground text-background",
-        state !== "on" && "border-foreground/40"
-      )}
-      aria-hidden
-    >
-      {state === "on" ? <Check className="size-3.5" strokeWidth={2.5} /> : null}
-      {state === "checking" ? (
-        <RefreshCw className="size-3 animate-spin text-foreground" strokeWidth={2} />
-      ) : null}
-    </span>
-  );
-}
-
 /**
  * Turning Wingify Commerce on in the Shopify theme. Built on how Shopify works:
  * - The app embed (search, results page, tracking) is off after install. Our deep link
  *   opens the theme editor with it switched on, but the merchant still has to press Save.
  * - It's saved per theme, so we name the live theme and say it must be redone on a new one.
  * - We read the live theme's settings to confirm it, so the merchant doesn't have to tell us.
- * - Recommendations are a separate block placed on the product page, recommended not required.
  */
 export function ThemeEmbedSetup({
   tag,
@@ -236,7 +217,6 @@ export function ThemeEmbedSetup({
   firstSync: boolean;
 }) {
   const [embed, setEmbed] = useState<ItemState>(tag === "on" ? "on" : tag === "opened" ? "opened" : "off");
-  const [block, setBlock] = useState<ItemState>("off");
 
   // Prototype: we "notice" the merchant pressed Save a few seconds after the editor opens,
   // as the real app would by re-reading the live theme when they come back.
@@ -254,16 +234,6 @@ export function ThemeEmbedSetup({
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [embed]);
-  useEffect(() => {
-    if (block !== "opened") return;
-    const t = window.setTimeout(() => setBlock("checking"), 4000);
-    return () => window.clearTimeout(t);
-  }, [block]);
-  useEffect(() => {
-    if (block !== "checking") return;
-    const t = window.setTimeout(() => setBlock("on"), 1200);
-    return () => window.clearTimeout(t);
-  }, [block]);
 
   const openEmbed = () => {
     setEmbed("opened");
@@ -272,19 +242,17 @@ export function ThemeEmbedSetup({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 px-4 py-3 text-sm">
+      <div className="rounded-xl bg-muted/40 px-4 py-3 text-sm">
         <span className="text-muted-foreground">
           Live theme{" "}
           <span className="font-medium text-foreground">
             {LIVE_THEME.name} {LIVE_THEME.version}
           </span>
         </span>
-        <span className="text-xs text-muted-foreground">We check this theme for you, no need to tell us</span>
       </div>
 
-      <ul className="divide-y divide-border rounded-xl border border-border">
+      <ul className="rounded-xl border border-border">
         <li className="flex flex-wrap items-start gap-4 p-5">
-          <StatusDot state={embed} />
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-medium text-foreground">Wingify Commerce app embed</p>
@@ -294,12 +262,12 @@ export function ThemeEmbedSetup({
             </div>
             <p className="text-sm text-muted-foreground">
               {embed === "on"
-                ? "Saved in your live theme. It powers the search box, the results page and shopper tracking."
+                ? "Saved in your live theme."
                 : embed === "opened"
-                  ? "We switched it on in the theme editor. Press Save there (top right), and we'll pick it up here."
+                  ? "Switched on in the theme editor. Press Save there and we'll detect it."
                   : embed === "checking"
                     ? "Checking your live theme…"
-                    : "Powers the search box, the results page and shopper tracking. Without it, shoppers keep Shopify's default search."}
+                    : "Powers search, the results page and tracking."}
             </p>
           </div>
           {embed === "off" ? (
@@ -314,48 +282,15 @@ export function ThemeEmbedSetup({
             </Button>
           ) : null}
         </li>
-
-        <li className="flex flex-wrap items-start gap-4 p-5">
-          <StatusDot state={block} />
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-medium text-foreground">Recommendations on product pages</p>
-              <Badge tone={block === "on" ? "green" : "neutral"} size="sm">
-                {block === "on" ? "Added" : "Recommended"}
-              </Badge>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {block === "on"
-                ? "“You may also like” now shows under product details."
-                : block === "opened"
-                  ? "We placed the block under product details. Press Save in the theme editor."
-                  : block === "checking"
-                    ? "Checking your product page…"
-                    : "Adds “You may also like” under product details. You can move it or add it to other pages later."}
-            </p>
-          </div>
-          {block === "off" ? (
-            <Button variant="outline" className="gap-1.5" onClick={() => setBlock("opened")}>
-              Add to product page
-              <ExternalLink className="size-4" strokeWidth={1.75} aria-hidden />
-            </Button>
-          ) : block === "opened" ? (
-            <Button variant="outline" className="gap-1.5" onClick={() => setBlock("checking")}>
-              <RefreshCw className="size-4" strokeWidth={1.75} aria-hidden />
-              Check now
-            </Button>
-          ) : null}
-        </li>
       </ul>
 
       <p className="text-xs leading-relaxed text-muted-foreground">
         {firstSync && embed === "on"
-          ? "Search and recommendations switch on for shoppers by themselves when the catalog sync finishes. "
+          ? "Goes live for shoppers when the catalog sync finishes. "
           : firstSync
-            ? "You can do this now: shoppers won't see anything until your catalog finishes syncing. "
+            ? "Do it now; shoppers see it once the sync finishes. "
             : ""}
-        Shopify saves app embeds per theme. If you publish a different theme later, turn it on
-        there too. We'll flag it here if it's missing.
+        Saved per theme. If you switch themes, we'll flag it here.
       </p>
     </div>
   );
@@ -410,8 +345,8 @@ const CONFIRM_COPY: Record<
   disconnect: {
     title: `Disconnect ${SHOPIFY_STORE.name}?`,
     body: ({ site }) => [
-      `Catalog sync and shopper tracking stop, and search and recommendations disappear from your storefront.`,
-      `Data already in ${site.name} (Site ID ${site.siteId}) is kept. You can reconnect at any time.`,
+      `Sync and tracking stop, and search and recommendations leave your storefront.`,
+      `Data in ${site.name} is kept. You'll confirm it's you first.`,
     ],
     action: "Disconnect",
     destructive: true,
@@ -420,7 +355,7 @@ const CONFIRM_COPY: Record<
     title: "Use a different account?",
     body: ({ account }) => [
       `This disconnects ${SHOPIFY_STORE.name} from ${account}.`,
-      "You'll log in with the other account and pick a site. The catalog then syncs again from scratch, which can take up to 3 hours.",
+      "You'll log in, pick a site and resync the catalog (up to 3 hours).",
     ],
     action: "Disconnect and switch",
     destructive: true,
@@ -428,8 +363,8 @@ const CONFIRM_COPY: Record<
   site: {
     title: "Link a different site?",
     body: ({ account }) => [
-      `You stay logged in as ${account} and pick another site.`,
-      "The catalog syncs again to the new site, which can take up to 3 hours. Your storefront keeps the current results until it finishes.",
+      `You'll confirm it's you as ${account}, then pick another site.`,
+      "The catalog resyncs to the new site (up to 3 hours). Current results stay live until then.",
     ],
     action: "Choose another site",
     destructive: false,
@@ -505,7 +440,7 @@ export default function AppSettings({
 
       <Section
         title="Connection"
-        description="The Wingify Commerce site this store sends its catalog and shopper activity to."
+        description="Where this store sends its catalog and shopper activity."
         footer={
           <>
             <Button variant="outline" onClick={() => setConfirm("site")}>
@@ -541,7 +476,7 @@ export default function AppSettings({
 
       <Section
         title="Account"
-        description="The Wingify account this app is logged in with."
+        description="The Wingify account this app uses."
         footer={
           <Button variant="outline" onClick={() => setConfirm("switch")}>
             Use a different account
@@ -555,7 +490,7 @@ export default function AppSettings({
 
       <Section
         title="Catalog sync"
-        description={`Products, attributes, collections and inventory. The first sync can take up to 3 hours. After that only changes sync, usually within minutes.`}
+        description="Products, attributes, collections and inventory. Changes sync within minutes."
         footer={
           <Button
             variant="outline"
@@ -609,7 +544,7 @@ export default function AppSettings({
 
       <Section
         title="Shopper tracking"
-        description="Page views, product views and purchases. Search and recommendations learn from these."
+        description="Page views, product views and purchases, so results learn."
       >
         <div className="flex items-start justify-between gap-6">
           <div className="space-y-1">
@@ -618,8 +553,8 @@ export default function AppSettings({
             </Label>
             <p className="text-sm text-muted-foreground">
               {tracking
-                ? "On. Results keep improving as shoppers browse."
-                : "Paused. Search and recommendations stop learning until you turn this back on."}
+                ? "On. Results improve as shoppers browse."
+                : "Paused. Results stop learning until you turn it back on."}
             </p>
           </div>
           <Switch id="tracking" checked={tracking} onCheckedChange={setTracking} />
@@ -628,7 +563,7 @@ export default function AppSettings({
 
       <Section
         title="Storefront"
-        description="Required. Search and recommendations only reach shoppers once the Wingify Commerce app embed is on in your theme."
+        description="Required. Shoppers only see Wingify once the app embed is on in your theme."
       >
         <dl className="space-y-4">
           <Row label="Status">

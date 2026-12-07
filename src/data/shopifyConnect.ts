@@ -105,7 +105,7 @@ export const SCENARIOS: { value: ConnectScenario; label: string }[] = [
 export const CONNECT_ERROR = {
   title: "Wingify Commerce didn't respond",
   cause: "We couldn't secure the connection between your store and Wingify Commerce.",
-  action: "This is usually temporary. Retry and we'll pick up where we left off. Nothing is lost.",
+  action: "Usually temporary. Retry and we'll pick up where we left off.",
   code: "MERCH_API_UNREACHABLE",
 };
 
