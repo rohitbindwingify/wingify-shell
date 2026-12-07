@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { seedAccountVisits, type AccountVisit } from "@/data/internalAccounts";
 
 export type WorkspaceId =
   | "delhi"
@@ -11,7 +12,8 @@ export type WorkspaceId =
   | "trial-over"
   | "get-started"
   | "old-navigation"
-  | "new-rebranding";
+  | "new-rebranding"
+  | "internal";
 
 export type Workspace = {
   id: WorkspaceId;
@@ -33,6 +35,8 @@ export type Workspace = {
   oldNavigation?: boolean;
   /** Opens the rebranding intro modal whenever this workspace is selected. */
   rebrandingIntro?: boolean;
+  /** Wingify staff: switcher opens customer accounts (search, recent, top visited). */
+  internal?: boolean;
 };
 
 export const WORKSPACES: Workspace[] = [
@@ -91,6 +95,13 @@ export const WORKSPACES: Workspace[] = [
     accountId: "2275540",
     rebrandingIntro: true,
   },
+  {
+    id: "internal",
+    label: "Wingify Internal",
+    triggerLabel: "Wingify Internal",
+    accountId: "1000001",
+    internal: true,
+  },
 ];
 
 export const PLAYGROUND_WEBSITE_URL = "https://www.wingify.com";
@@ -144,6 +155,12 @@ type WorkspaceState = {
   oldNavReturnWorkspaceId: WorkspaceId | null;
   rebrandingModalOpen: boolean;
   getStartedProgress: GetStartedProgress;
+  /** Internal workspace: customer account currently opened (null = none yet). */
+  internalViewingAccountId: string | null;
+  /** Internal workspace: per-account visit history (Recent / Top visited). */
+  accountVisits: Record<string, AccountVisit>;
+  /** Open a customer account from the internal switcher and record the visit. */
+  openInternalAccount: (accountId: string) => void;
   _hasHydrated: boolean;
   setHasHydrated: (state: boolean) => void;
   setWorkspaceId: (id: WorkspaceId) => void;
@@ -164,6 +181,22 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       oldNavReturnWorkspaceId: null,
       rebrandingModalOpen: false,
       getStartedProgress: DEFAULT_GET_STARTED_PROGRESS,
+      internalViewingAccountId: null,
+      accountVisits: seedAccountVisits(),
+      openInternalAccount: (accountId) =>
+        set((s) => {
+          const prev = s.accountVisits[accountId];
+          return {
+            internalViewingAccountId: accountId,
+            accountVisits: {
+              ...s.accountVisits,
+              [accountId]: {
+                count: (prev?.count ?? 0) + 1,
+                lastVisitedAt: Date.now(),
+              },
+            },
+          };
+        }),
       _hasHydrated: false,
       setHasHydrated: (state) => set({ _hasHydrated: state }),
       setWorkspaceId: (workspaceId) =>
@@ -231,6 +264,8 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         workspaceId: state.workspaceId,
         oldNavReturnWorkspaceId: state.oldNavReturnWorkspaceId,
         getStartedProgress: state.getStartedProgress,
+        internalViewingAccountId: state.internalViewingAccountId,
+        accountVisits: state.accountVisits,
       }),
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<WorkspaceState>;
@@ -259,6 +294,8 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           ...saved,
           workspaceId,
           oldNavReturnWorkspaceId: saved.oldNavReturnWorkspaceId ?? null,
+          internalViewingAccountId: saved.internalViewingAccountId ?? null,
+          accountVisits: saved.accountVisits ?? current.accountVisits,
           // Re-open intro whenever persisted workspace is New Rebranding.
           rebrandingModalOpen: workspaceId === "new-rebranding",
           getStartedProgress,
