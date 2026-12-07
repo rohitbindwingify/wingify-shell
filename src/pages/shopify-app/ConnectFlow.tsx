@@ -939,7 +939,7 @@ function DoneCard({
               <dt className="text-xs text-muted-foreground">Shopper tracking</dt>
               <dd className="pt-0.5">
                 <Badge tone="green" size="md">
-                  Active
+                  Syncing
                 </Badge>
               </dd>
             </div>
