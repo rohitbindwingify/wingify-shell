@@ -184,7 +184,7 @@ export default function StoreAdminFrame({
             {title}
           </div>
         ) : null}
-        <div className="min-h-0 flex-1 overflow-y-auto bg-muted/40">{children}</div>
+        <div data-app-scroll className="min-h-0 flex-1 overflow-y-auto bg-muted/40">{children}</div>
       </main>
     </div>
   );

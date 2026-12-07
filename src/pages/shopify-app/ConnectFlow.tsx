@@ -11,6 +11,8 @@ import {
   Circle,
   Clock,
   ExternalLink,
+  Info,
+  X,
   Link2,
   Lock,
   RefreshCw,
@@ -46,7 +48,12 @@ import {
   type CommerceSite,
   type ConnectScenario,
 } from "@/data/shopifyConnect";
+import AppSettings, { SyncProgress, type TagState } from "./AppSettings";
 import { AppMark } from "./StoreAdminFrame";
+
+/** Products in the dummy catalog. A full sync takes about 5 minutes in real life;
+ *  the prototype runs it in ~40 seconds and shows the real-world time left. */
+const CATALOG_TOTAL = 1248;
 
 export type Phase =
   | "detecting"
@@ -55,7 +62,8 @@ export type Phase =
   | "request"
   | "requested"
   | "connecting"
-  | "done";
+  | "done"
+  | "settings";
 
 function Spinner({ className }: { className?: string }) {
   return (
@@ -206,8 +214,8 @@ function StoreMark({ initials, className }: { initials: string; className?: stri
 /** The store on the left, Wingify Commerce on the right, and the link between them. */
 function ConnectionVisual({ linked = false, siteName }: { linked?: boolean; siteName?: string }) {
   return (
-    <div className="flex items-center gap-4 rounded-xl border border-border bg-muted/30 p-4">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 rounded-xl border border-border bg-muted/30 p-4">
+      <div className="flex min-w-0 items-center gap-3">
         <StoreMark initials={SHOPIFY_STORE.initials} />
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-foreground">{SHOPIFY_STORE.name}</p>
@@ -217,7 +225,7 @@ function ConnectionVisual({ linked = false, siteName }: { linked?: boolean; site
       <div className="flex shrink-0 items-center" aria-hidden>
         <span
           className={cn(
-            "w-5 border-t sm:w-8",
+            "w-6 border-t sm:w-10",
             linked ? "border-foreground" : "border-dashed border-muted-foreground/40"
           )}
         />
@@ -231,12 +239,12 @@ function ConnectionVisual({ linked = false, siteName }: { linked?: boolean; site
         </span>
         <span
           className={cn(
-            "w-5 border-t sm:w-8",
+            "w-6 border-t sm:w-10",
             linked ? "border-foreground" : "border-dashed border-muted-foreground/40"
           )}
         />
       </div>
-      <div className="flex shrink-0 items-center justify-end gap-3 text-right">
+      <div className="flex min-w-0 items-center justify-end gap-3 text-right">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-foreground">Wingify Commerce</p>
           <p className="truncate text-xs text-muted-foreground">
@@ -317,14 +325,16 @@ function LoginCard({
 /** Wingify login window (a popup over the store admin, not a new tab). */
 function LoginDialog({
   open,
+  initialEmail,
   onOpenChange,
   onDone,
 }: {
   open: boolean;
+  initialEmail: string;
   onOpenChange: (open: boolean) => void;
-  onDone: () => void;
+  onDone: (email: string) => void;
 }) {
-  const [email, setEmail] = useState(SIGNED_IN_AS);
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -337,7 +347,11 @@ function LoginDialog({
 
   useEffect(() => {
     if (!busy) return;
-    const t = window.setTimeout(onDone, 1000);
+    // SSO with an empty field signs in the store's SSO account.
+    const t = window.setTimeout(
+      () => onDone(/\S+@\S+\.\S+/.test(email) ? email : `team@louisvuitton.com`),
+      1000
+    );
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy]);
@@ -533,11 +547,13 @@ function ChooseCard({
 
 function RequestCard({
   empty,
+  account,
   onBack,
   onSwitchAccount,
   onSent,
 }: {
   empty: boolean;
+  account: string;
   onBack: () => void;
   onSwitchAccount: () => void;
   onSent: (email: string) => void;
@@ -565,7 +581,7 @@ function RequestCard({
           </h2>
           <p className="max-w-lg text-sm text-muted-foreground">
             {empty
-              ? `${SIGNED_IN_AS} doesn't have a site with Wingify Commerce turned on yet. Request access and someone from our team will get in touch, usually within one business day. Or log in with a different account.`
+              ? `${account} doesn't have a site with Wingify Commerce turned on yet. Request access and someone from our team will get in touch, usually within one business day. Or log in with a different account.`
               : `Tell us where to reach you and someone from our team will get in touch, usually within one business day, to set up Wingify Commerce for ${SHOPIFY_STORE.name}. Then you connect here in one click.`}
           </p>
         </div>
@@ -681,13 +697,30 @@ function SetupCard({
   active,
   failed,
   onRetry,
+  synced,
+  syncRunning,
+  onContinue,
+  onSwitchAccount,
 }: {
   site: CommerceSite;
   reinstall: boolean;
   active: number;
   failed: boolean;
   onRetry: () => void;
+  synced: number;
+  syncRunning: boolean;
+  onContinue: () => void;
+  onSwitchAccount: () => void;
 }) {
+  const syncIndex = SETUP_STEPS.findIndex((s) => s.id === "sync");
+  const syncing = active === syncIndex && syncRunning;
+  // The quick steps take seconds; the catalog sync is ~5 minutes, so it carries most of the bar.
+  const quickShare = 0.05;
+  const progress =
+    active > syncIndex
+      ? 1
+      : Math.min(active, syncIndex) * quickShare +
+        (active === syncIndex ? (1 - syncIndex * quickShare) * (synced / CATALOG_TOTAL) : 0);
   return (
     <Card className="rounded-2xl shadow-sm">
       <CardHeader className="gap-2 p-8 pb-6">
@@ -696,33 +729,37 @@ function SetupCard({
             <CardTitle className="text-xl tracking-tight">
               {failed
                 ? "Setup paused"
-                : reinstall
+                : syncing
+                  ? `${site.name} is connected. Syncing your catalog`
+                  : reinstall
                   ? `Reconnecting to ${site.name}`
                   : `Setting up ${site.name}`}
             </CardTitle>
             <CardDescription className="leading-relaxed">
               {failed
                 ? "One step needs a retry. Everything done so far is kept."
-                : reinstall
+                : syncing
+                  ? "The first catalog sync takes about 5 minutes. It keeps going in the background, so there's no need to wait on this page."
+                  : reinstall
                   ? "This store was connected before, so there's no login and nothing to pick."
                   : "Takes about 5 minutes, mostly the catalog sync. It runs by itself, so you can leave this page and come back."}
             </CardDescription>
           </div>
           <span className="shrink-0 pt-1 text-sm font-medium tabular-nums text-foreground">
-            {Math.round((Math.min(active, SETUP_STEPS.length) / SETUP_STEPS.length) * 100)}%
+            {Math.round(progress * 100)}%
           </span>
         </div>
         <div
           className="mt-3 h-1 overflow-hidden rounded-full bg-muted"
           role="progressbar"
           aria-valuemin={0}
-          aria-valuemax={SETUP_STEPS.length}
-          aria-valuenow={Math.min(active, SETUP_STEPS.length)}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress * 100)}
           aria-label="Setup progress"
         >
           <div
             className="h-full rounded-full bg-foreground transition-all duration-700 ease-out"
-            style={{ width: `${(Math.min(active, SETUP_STEPS.length) / SETUP_STEPS.length) * 100}%` }}
+            style={{ width: `${progress * 100}%` }}
           />
         </div>
       </CardHeader>
@@ -751,6 +788,18 @@ function SetupCard({
             </div>
           </div>
         ) : null}
+        {syncing ? (
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-muted/30 p-5">
+            <p className="max-w-md text-sm text-muted-foreground">
+              You can start using the app now, or close it. We'll keep syncing
+              and the catalog fills in as products arrive.
+            </p>
+            <Button onClick={onContinue} className="gap-1.5">
+              Continue while it syncs
+              <ArrowRight className="size-4" strokeWidth={1.75} aria-hidden />
+            </Button>
+          </div>
+        ) : null}
         <ol className="space-y-1" aria-live="polite">
           {SETUP_STEPS.map((step, i) => {
             const state =
@@ -760,7 +809,7 @@ function SetupCard({
             return (
               <li key={step.id} className="flex items-start gap-3 py-2">
                 <StepIcon state={state} />
-                <div className="min-w-0 pt-0.5">
+                <div className="min-w-0 flex-1 pt-0.5">
                   <p
                     className={cn(
                       "text-sm",
@@ -776,9 +825,13 @@ function SetupCard({
                   ) : state === "failed" ? (
                     <p className="text-xs text-muted-foreground">Paused at this step</p>
                   ) : "eta" in step ? (
-                    <p className="text-xs text-muted-foreground">
-                      {state === "running" ? `Syncing 1,248 products. ${step.eta}.` : step.eta}
-                    </p>
+                    state === "running" ? (
+                      <div className="mt-3 w-full">
+                        <SyncProgress synced={synced} total={CATALOG_TOTAL} running />
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">{step.eta}</p>
+                    )
                   ) : null}
                 </div>
               </li>
@@ -786,13 +839,42 @@ function SetupCard({
           })}
         </ol>
 
+
+        {reinstall && !failed ? (
+          <p className="text-sm text-muted-foreground">
+            Not the right account?{" "}
+            <Button
+              variant="link"
+              className="h-auto p-0 text-sm text-foreground underline-offset-4"
+              onClick={onSwitchAccount}
+            >
+              Connect a different one
+            </Button>
+          </p>
+        ) : null}
       </CardContent>
     </Card>
   );
 }
 
-function DoneCard({ site }: { site: CommerceSite }) {
-  const [tag, setTag] = useState<"off" | "opened" | "on">("off");
+function DoneCard({
+  site,
+  account,
+  tag,
+  setTag,
+  synced,
+  syncRunning,
+  onOpenSettings,
+}: {
+  site: CommerceSite;
+  account: string;
+  tag: TagState;
+  setTag: (t: TagState) => void;
+  synced: number;
+  syncRunning: boolean;
+  onOpenSettings: () => void;
+}) {
+  const minutesLeft = Math.max(1, Math.ceil((1 - synced / CATALOG_TOTAL) * 5));
 
   return (
     <div className="flex flex-col gap-6">
@@ -803,8 +885,9 @@ function DoneCard({ site }: { site: CommerceSite }) {
               {SHOPIFY_STORE.name} is connected
             </h2>
             <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
-              Your products and shopper activity now flow to Wingify Commerce
-              on their own. One last step below makes it live for shoppers.
+              {syncRunning
+                ? `Your catalog is still syncing in the background, about ${minutesLeft} min left. You can close this app. Search and recommendations start working once it's done.`
+                : "Your products and shopper activity now flow to Wingify Commerce on their own. One last step below makes it live for shoppers."}
             </p>
           </div>
           <ConnectionVisual linked siteName={`${site.name} · Site ID ${site.siteId}`} />
@@ -812,8 +895,7 @@ function DoneCard({ site }: { site: CommerceSite }) {
           <dl className="grid gap-x-10 gap-y-5 sm:grid-cols-2">
             {[
               ["Wingify Commerce site", `${site.name} · Site ID ${site.siteId}`],
-              ["Account", SIGNED_IN_AS],
-              ["Catalog", "1,248 products synced"],
+              ["Account", account],
             ].map(([k, v]) => (
               <div key={k} className="min-w-0">
                 <dt className="text-xs text-muted-foreground">{k}</dt>
@@ -821,11 +903,17 @@ function DoneCard({ site }: { site: CommerceSite }) {
               </div>
             ))}
             <div>
-              <dt className="text-xs text-muted-foreground">Event tracking</dt>
+              <dt className="text-xs text-muted-foreground">Shopper tracking</dt>
               <dd className="pt-0.5">
                 <Badge tone="green" size="md">
                   Active
                 </Badge>
+              </dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="mb-2 text-xs text-muted-foreground">Catalog</dt>
+              <dd>
+                <SyncProgress synced={synced} total={CATALOG_TOTAL} running={syncRunning} />
               </dd>
             </div>
           </dl>
@@ -871,7 +959,9 @@ function DoneCard({ site }: { site: CommerceSite }) {
             <ExternalLink className="size-4" strokeWidth={1.75} aria-hidden />
           </a>
         </Button>
-        <Button variant="ghost">App settings</Button>
+        <Button variant="ghost" onClick={onOpenSettings}>
+          App settings
+        </Button>
       </div>
     </div>
   );
@@ -880,11 +970,16 @@ function DoneCard({ site }: { site: CommerceSite }) {
 export default function ConnectFlow({
   scenario,
   onPhaseChange,
+  settingsSignal = 0,
 }: {
   scenario: ConnectScenario;
   onPhaseChange?: (phase: Phase) => void;
+  /** Bumped by the page's Settings button. */
+  settingsSignal?: number;
 }) {
-  const reinstall = scenario === "reinstall";
+  // Reinstall reconnects automatically, unless the merchant picks another account.
+  const [reconnectMode, setReconnectMode] = useState(scenario === "reinstall");
+  const reinstall = reconnectMode;
 
   const [phase, setPhase] = useState<Phase>("detecting");
   const [loginOpen, setLoginOpen] = useState(false);
@@ -897,6 +992,13 @@ export default function ConnectFlow({
   const [active, setActive] = useState(0);
   const [failed, setFailed] = useState(false);
   const [retried, setRetried] = useState(false);
+  const [account, setAccount] = useState(SIGNED_IN_AS);
+  const [loginEmail, setLoginEmail] = useState(SIGNED_IN_AS);
+  const [loginKey, setLoginKey] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [tag, setTag] = useState<TagState>("off");
+  const [synced, setSynced] = useState(0);
+  const [syncRunning, setSyncRunning] = useState(false);
 
   const site = useMemo(
     () => COMMERCE_SITES.find((s) => s.id === siteId) ?? COMMERCE_SITES[0],
@@ -922,12 +1024,20 @@ export default function ConnectFlow({
     return () => window.clearTimeout(t);
   }, [phase, reinstall]);
 
-  // Automatic setup: link · token · pixel · first sync.
+  // Automatic setup: link · token · pixel are quick; the catalog sync is long.
   useEffect(() => {
     if (phase !== "connecting" || failed) return;
     if (active >= SETUP_STEPS.length) {
       const t = window.setTimeout(() => setPhase("done"), 500);
       return () => window.clearTimeout(t);
+    }
+    if (SETUP_STEPS[active].id === "sync") {
+      if (!syncRunning) {
+        // Reinstall: most of the catalog is already there, only changes sync.
+        setSynced(reinstall ? Math.round(CATALOG_TOTAL * 0.85) : 0);
+        setSyncRunning(true);
+      }
+      return;
     }
     const t = window.setTimeout(
       () => {
@@ -937,14 +1047,56 @@ export default function ConnectFlow({
           setActive((n) => n + 1);
         }
       },
-      SETUP_STEPS[active].id === "sync" ? 1600 : 1000
+      1000
     );
     return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, active, failed, scenario, retried]);
 
-  const afterLogin = () => {
+  // Catalog sync ticks on in the background, whatever screen is showing.
+  useEffect(() => {
+    if (!syncRunning) return;
+    const t = window.setInterval(() => {
+      setSynced((n) => Math.min(CATALOG_TOTAL, n + Math.ceil(CATALOG_TOTAL / 80)));
+    }, 500);
+    return () => window.clearInterval(t);
+  }, [syncRunning]);
+
+  useEffect(() => {
+    if (!syncRunning || synced < CATALOG_TOTAL) return;
+    setSyncRunning(false);
+    if (phase === "connecting") setActive(SETUP_STEPS.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [synced, syncRunning]);
+
+  useEffect(() => {
+    if (settingsSignal > 0 && (phase === "done" || phase === "settings")) setPhase("settings");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsSignal]);
+
+  /** Back to step 1, logged out. Used by Disconnect, Use a different account and reinstall. */
+  const resetToLogin = (message: string, openFreshLogin: boolean) => {
+    setSyncRunning(false);
+    setSynced(0);
+    setActive(0);
+    setFailed(false);
+    setTag("off");
+    setReconnectMode(false);
+    setLoggedIn(false);
+    setNotice(message);
+    setPhase("login");
+    if (openFreshLogin) {
+      setLoginEmail("");
+      setLoginKey((k) => k + 1);
+      setLoginOpen(true);
+    }
+  };
+
+  const afterLogin = (email: string) => {
     setLoginOpen(false);
     setLoggedIn(true);
+    setAccount(email);
+    setNotice(null);
     // No-access scenario: logged in, but no site has Commerce until access is granted.
     setPhase(scenario === "no-sites" && !accessGranted ? "request" : "choose");
   };
@@ -952,6 +1104,7 @@ export default function ConnectFlow({
   const requestCard = (
     <RequestCard
       empty={scenario === "no-sites" && !accessGranted && loggedIn}
+      account={account}
       onBack={() => setPhase(loggedIn ? "choose" : "login")}
       onSwitchAccount={() => {
         setLoggedIn(false);
@@ -1021,13 +1174,19 @@ export default function ConnectFlow({
         setRetried(true);
         setFailed(false);
       }}
+      synced={synced}
+      syncRunning={syncRunning}
+      onContinue={() => setPhase("done")}
+      onSwitchAccount={() =>
+        resetToLogin("Stopped reconnecting. Log in with the account you want to use.", true)
+      }
     />
   );
 
   const steps: StepModel[] = [
     {
       state: step1,
-      summary: reconnecting ? "Connected before, no login needed" : `Logged in as ${SIGNED_IN_AS}`,
+      summary: reconnecting ? "Connected before, no login needed" : `Logged in as ${account}`,
       onChange: setupRunning
         ? undefined
         : () => {
@@ -1046,8 +1205,52 @@ export default function ConnectFlow({
   ];
 
   const body =
-    phase === "done" ? (
-      <DoneCard site={site} />
+    phase === "settings" ? (
+      <AppSettings
+        site={site}
+        account={account}
+        tag={tag}
+        onTagChange={setTag}
+        synced={synced}
+        total={CATALOG_TOTAL}
+        syncRunning={syncRunning}
+        onSyncNow={() => {
+          setSynced(0);
+          setSyncRunning(true);
+        }}
+        onBack={() => setPhase("done")}
+        onDisconnect={() =>
+          resetToLogin(
+            `Disconnected from ${site.name} · Site ID ${site.siteId}. Log in to connect again.`,
+            false
+          )
+        }
+        onSwitchAccount={() =>
+          resetToLogin(
+            `Disconnected from ${account}. Log in with the account you want to use.`,
+            true
+          )
+        }
+        onChangeSite={() => {
+          setSyncRunning(false);
+          setSynced(0);
+          setActive(0);
+          setTag("off");
+          setReconnectMode(false);
+          setLoggedIn(true);
+          setPhase("choose");
+        }}
+      />
+    ) : phase === "done" ? (
+      <DoneCard
+        site={site}
+        account={account}
+        tag={tag}
+        setTag={setTag}
+        synced={synced}
+        syncRunning={syncRunning}
+        onOpenSettings={() => setPhase("settings")}
+      />
     ) : (
       <ol className="flex flex-col" aria-label="Connect steps">
         {steps.map((step, i) => (
@@ -1067,8 +1270,32 @@ export default function ConnectFlow({
 
   return (
     <div className="flex flex-col gap-8">
+      {notice && phase !== "done" && phase !== "settings" ? (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-xl border border-border bg-background px-4 py-3 shadow-sm"
+        >
+          <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+          <p className="flex-1 text-sm text-foreground">{notice}</p>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-6"
+            aria-label="Dismiss"
+            onClick={() => setNotice(null)}
+          >
+            <X className="size-3.5" strokeWidth={2} />
+          </Button>
+        </div>
+      ) : null}
       {body}
-      <LoginDialog open={loginOpen} onOpenChange={setLoginOpen} onDone={afterLogin} />
+      <LoginDialog
+        key={loginKey}
+        open={loginOpen}
+        initialEmail={loginEmail}
+        onOpenChange={setLoginOpen}
+        onDone={afterLogin}
+      />
     </div>
   );
 }

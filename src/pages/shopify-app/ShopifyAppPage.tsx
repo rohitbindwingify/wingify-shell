@@ -2,11 +2,12 @@
 // first time: a short welcome (what the app does) above the connect steps, starting
 // logged out. Help and docs sit in the app bar so they are always in reach.
 // Once connected the page becomes the app home.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   BookOpen,
   LifeBuoy,
+  Settings,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -51,9 +52,20 @@ function WelcomeStrip() {
 }
 
 /** Help and docs, pinned in the app bar so they never scroll away. */
-function HelpLinks() {
+function HelpLinks({ onSettings }: { onSettings?: () => void }) {
   return (
     <div className="ml-auto flex items-center gap-1">
+      {onSettings ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="gap-1.5 text-muted-foreground hover:text-foreground"
+          onClick={onSettings}
+        >
+          <Settings className="size-4" strokeWidth={1.75} aria-hidden />
+          Settings
+        </Button>
+      ) : null}
       <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground hover:text-foreground">
         <LifeBuoy className="size-4" strokeWidth={1.75} aria-hidden />
         Get help
@@ -80,9 +92,18 @@ export default function ShopifyAppPage() {
     SCENARIOS.find((s) => s.value === params.get("scenario"))?.value ?? "new";
   const [run, setRun] = useState(0);
   const [phase, setPhase] = useState<Phase>("detecting");
+  const [settingsSignal, setSettingsSignal] = useState(0);
+
+  // Each new screen (connected, settings, back to login) starts at the top.
+  useEffect(() => {
+    if (phase === "done" || phase === "settings" || phase === "login") {
+      document.querySelector("[data-app-scroll]")?.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [phase]);
 
   const firstOpen = phase === "detecting" || phase === "login";
   const connected = phase === "done";
+  const inSettings = phase === "settings";
   const showWelcome = firstOpen && scenario !== "reinstall";
 
   return (
@@ -93,7 +114,11 @@ export default function ShopifyAppPage() {
           <>
             <AppMark />
             <span className="text-sm font-medium text-foreground">Wingify Commerce</span>
-            <HelpLinks />
+            <HelpLinks
+              onSettings={
+                connected || inSettings ? () => setSettingsSignal((n) => n + 1) : undefined
+              }
+            />
           </>
         }
       >
@@ -102,14 +127,18 @@ export default function ShopifyAppPage() {
             <AppMark className="size-14 rounded-2xl shadow-sm" />
             <div className="min-w-0 space-y-1">
               <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-foreground">
-                {connected
+                {inSettings
+                  ? "Settings"
+                  : connected
                   ? "Wingify Commerce"
                   : scenario === "reinstall"
                     ? "Welcome back to Wingify Commerce"
                     : "Welcome to Wingify Commerce"}
               </h1>
               <p className="text-sm text-muted-foreground">
-                {connected
+                {inSettings
+                  ? `Manage how ${SHOPIFY_STORE.name} connects to Wingify Commerce.`
+                  : connected
                   ? `Search, merchandising and recommendations for ${SHOPIFY_STORE.name}.`
                   : scenario === "reinstall"
                     ? `${SHOPIFY_STORE.name} was connected before, so we're reconnecting it for you.`
@@ -126,11 +155,12 @@ export default function ShopifyAppPage() {
           ) : null}
 
           <div className="mt-10 space-y-5">
-            {connected ? null : <SectionLabel>Connect your store</SectionLabel>}
+            {connected || inSettings ? null : <SectionLabel>Connect your store</SectionLabel>}
             <ConnectFlow
               key={`${scenario}-${run}`}
               scenario={scenario}
               onPhaseChange={setPhase}
+              settingsSignal={settingsSignal}
             />
           </div>
         </div>
