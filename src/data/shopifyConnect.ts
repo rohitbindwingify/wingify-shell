@@ -5,7 +5,7 @@
 /** The store Shopify tells the app about (from its signed session token). */
 export const SHOPIFY_STORE = {
   name: "Louis Vuitton",
-  domain: "louis-vuitton.myshopify.com",
+  domain: "louisvuitton.myshopify.com",
   ownerEmail: "merchant@louisvuitton.com",
 };
 
@@ -26,7 +26,7 @@ export const COMMERCE_SITES: CommerceSite[] = [
   {
     id: "louis-vuitton",
     name: "Louis Vuitton",
-    domain: "louis-vuitton.myshopify.com",
+    domain: "louisvuitton.com",
     siteId: 4242,
     matchesStore: true,
   },
