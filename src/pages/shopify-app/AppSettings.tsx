@@ -195,19 +195,36 @@ export function LastSyncDetails({ last }: { last: LastSync }) {
   );
 }
 
-const THEME_STEPS = [
-  {
-    title: "Open the theme editor",
-    body: "It opens on App embeds with Wingify Commerce already switched on.",
-  },
-  { title: "Press Save", body: "Top right of the theme editor. Nothing else to change." },
-  { title: "Come back and check", body: "We confirm the embed is live in your theme." },
-];
+/** The store's published theme. App embeds are saved per theme, so this is the one that counts. */
+const LIVE_THEME = { name: "Dawn", version: "15.2" };
+
+type ItemState = "off" | "opened" | "checking" | "on";
+
+function StatusDot({ state }: { state: ItemState }) {
+  return (
+    <span
+      className={cn(
+        "flex size-6 shrink-0 items-center justify-center rounded-full border",
+        state === "on" && "border-foreground bg-foreground text-background",
+        state !== "on" && "border-foreground/40"
+      )}
+      aria-hidden
+    >
+      {state === "on" ? <Check className="size-3.5" strokeWidth={2.5} /> : null}
+      {state === "checking" ? (
+        <RefreshCw className="size-3 animate-spin text-foreground" strokeWidth={2} />
+      ) : null}
+    </span>
+  );
+}
 
 /**
- * The theme app embed. Shopify only runs app code that is turned on in the theme,
- * so without this step search and recommendations never reach shoppers, even
- * though the store is connected. Explains why, gives the steps and verifies.
+ * Turning Wingify Commerce on in the Shopify theme. Built on how Shopify works:
+ * - The app embed (search, results page, tracking) is off after install. Our deep link
+ *   opens the theme editor with it switched on, but the merchant still has to press Save.
+ * - It's saved per theme, so we name the live theme and say it must be redone on a new one.
+ * - We read the live theme's settings to confirm it, so the merchant doesn't have to tell us.
+ * - Recommendations are a separate block placed on the product page, recommended not required.
  */
 export function ThemeEmbedSetup({
   tag,
@@ -218,90 +235,128 @@ export function ThemeEmbedSetup({
   onTagChange: (t: TagState) => void;
   firstSync: boolean;
 }) {
-  const [checking, setChecking] = useState(false);
+  const [embed, setEmbed] = useState<ItemState>(tag === "on" ? "on" : tag === "opened" ? "opened" : "off");
+  const [block, setBlock] = useState<ItemState>("off");
 
+  // Prototype: we "notice" the merchant pressed Save a few seconds after the editor opens,
+  // as the real app would by re-reading the live theme when they come back.
   useEffect(() => {
-    if (!checking) return;
+    if (embed !== "opened") return;
+    const t = window.setTimeout(() => setEmbed("checking"), 4000);
+    return () => window.clearTimeout(t);
+  }, [embed]);
+  useEffect(() => {
+    if (embed !== "checking") return;
     const t = window.setTimeout(() => {
-      setChecking(false);
+      setEmbed("on");
       onTagChange("on");
     }, 1200);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [checking]);
+  }, [embed]);
+  useEffect(() => {
+    if (block !== "opened") return;
+    const t = window.setTimeout(() => setBlock("checking"), 4000);
+    return () => window.clearTimeout(t);
+  }, [block]);
+  useEffect(() => {
+    if (block !== "checking") return;
+    const t = window.setTimeout(() => setBlock("on"), 1200);
+    return () => window.clearTimeout(t);
+  }, [block]);
 
-  if (tag === "on") {
-    return (
-      <p className="flex items-start gap-2 text-sm text-muted-foreground">
-        <Check className="mt-0.5 size-4 shrink-0 text-foreground" strokeWidth={2} aria-hidden />
-        {firstSync
-          ? "Saved in your theme. Search and recommendations switch on for shoppers by themselves when the catalog sync finishes."
-          : "The app embed is on in your theme. Shoppers see Wingify search and recommendations on every page."}
-      </p>
-    );
-  }
+  const openEmbed = () => {
+    setEmbed("opened");
+    onTagChange("opened");
+  };
 
-  const current = tag === "off" ? 0 : 1;
   return (
-    <div className="space-y-6">
-      <div className="space-y-2 rounded-xl border border-border bg-muted/40 p-4">
-        <p className="text-sm font-medium text-foreground">Why this matters</p>
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          Shopify only runs app code that's turned on in your theme. Until the Wingify
-          Commerce app embed is saved there, shoppers keep seeing Shopify's default search
-          and no recommendations, even though your store is connected.
-          {firstSync ? " You can do it now: shoppers won't see anything until your catalog finishes syncing." : ""}
-        </p>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 px-4 py-3 text-sm">
+        <span className="text-muted-foreground">
+          Live theme{" "}
+          <span className="font-medium text-foreground">
+            {LIVE_THEME.name} {LIVE_THEME.version}
+          </span>
+        </span>
+        <span className="text-xs text-muted-foreground">We check this theme for you, no need to tell us</span>
       </div>
 
-      <ol className="space-y-4">
-        {THEME_STEPS.map((step, i) => {
-          const state = i < current ? "done" : i === current || (current === 1 && i === 2) ? "now" : "next";
-          return (
-            <li key={step.title} className="flex items-start gap-3">
-              <span
-                className={cn(
-                  "flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium tabular-nums",
-                  state === "done" && "border-foreground bg-foreground text-background",
-                  state === "now" && "border-foreground text-foreground",
-                  state === "next" && "border-dashed border-border text-muted-foreground"
-                )}
-                aria-hidden
-              >
-                {state === "done" ? <Check className="size-3.5" strokeWidth={2.5} /> : i + 1}
-              </span>
-              <div className="space-y-0.5 pt-0.5">
-                <p className={cn("text-sm font-medium", state === "next" ? "text-muted-foreground" : "text-foreground")}>
-                  {step.title}
-                </p>
-                <p className="text-sm text-muted-foreground">{step.body}</p>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-
-      <div className="flex flex-wrap items-center gap-3">
-        {tag === "off" ? (
-          <Button className="gap-1.5" onClick={() => onTagChange("opened")}>
-            Open theme editor
-            <ExternalLink className="size-4" strokeWidth={1.75} aria-hidden />
-          </Button>
-        ) : (
-          <>
-            <Button className="gap-1.5" disabled={checking} onClick={() => setChecking(true)}>
-              {checking ? (
-                <RefreshCw className="size-4 animate-spin" strokeWidth={1.75} aria-hidden />
-              ) : null}
-              {checking ? "Checking your theme…" : "Check my theme"}
-            </Button>
-            <Button variant="ghost" className="gap-1.5" disabled={checking}>
-              Open theme editor again
+      <ul className="divide-y divide-border rounded-xl border border-border">
+        <li className="flex flex-wrap items-start gap-4 p-5">
+          <StatusDot state={embed} />
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-medium text-foreground">Wingify Commerce app embed</p>
+              <Badge tone={embed === "on" ? "green" : "amber"} size="sm">
+                {embed === "on" ? "On" : "Required"}
+              </Badge>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {embed === "on"
+                ? "Saved in your live theme. It powers the search box, the results page and shopper tracking."
+                : embed === "opened"
+                  ? "We switched it on in the theme editor. Press Save there (top right), and we'll pick it up here."
+                  : embed === "checking"
+                    ? "Checking your live theme…"
+                    : "Powers the search box, the results page and shopper tracking. Without it, shoppers keep Shopify's default search."}
+            </p>
+          </div>
+          {embed === "off" ? (
+            <Button className="gap-1.5" onClick={openEmbed}>
+              Turn on in theme
               <ExternalLink className="size-4" strokeWidth={1.75} aria-hidden />
             </Button>
-          </>
-        )}
-      </div>
+          ) : embed === "opened" ? (
+            <Button variant="outline" className="gap-1.5" onClick={() => setEmbed("checking")}>
+              <RefreshCw className="size-4" strokeWidth={1.75} aria-hidden />
+              Check now
+            </Button>
+          ) : null}
+        </li>
+
+        <li className="flex flex-wrap items-start gap-4 p-5">
+          <StatusDot state={block} />
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-medium text-foreground">Recommendations on product pages</p>
+              <Badge tone={block === "on" ? "green" : "neutral"} size="sm">
+                {block === "on" ? "Added" : "Recommended"}
+              </Badge>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {block === "on"
+                ? "“You may also like” now shows under product details."
+                : block === "opened"
+                  ? "We placed the block under product details. Press Save in the theme editor."
+                  : block === "checking"
+                    ? "Checking your product page…"
+                    : "Adds “You may also like” under product details. You can move it or add it to other pages later."}
+            </p>
+          </div>
+          {block === "off" ? (
+            <Button variant="outline" className="gap-1.5" onClick={() => setBlock("opened")}>
+              Add to product page
+              <ExternalLink className="size-4" strokeWidth={1.75} aria-hidden />
+            </Button>
+          ) : block === "opened" ? (
+            <Button variant="outline" className="gap-1.5" onClick={() => setBlock("checking")}>
+              <RefreshCw className="size-4" strokeWidth={1.75} aria-hidden />
+              Check now
+            </Button>
+          ) : null}
+        </li>
+      </ul>
+
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        {firstSync && embed === "on"
+          ? "Search and recommendations switch on for shoppers by themselves when the catalog sync finishes. "
+          : firstSync
+            ? "You can do this now: shoppers won't see anything until your catalog finishes syncing. "
+            : ""}
+        Shopify saves app embeds per theme. If you publish a different theme later, turn it on
+        there too. We'll flag it here if it's missing.
+      </p>
     </div>
   );
 }

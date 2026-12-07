@@ -968,7 +968,8 @@ function DoneCard({
             </div>
             {tag !== "on" ? (
               <p className="text-sm text-muted-foreground">
-                One step in Shopify, about a minute. Search and recommendations don't work without it.
+                Shopify keeps new apps switched off in your theme until you turn them on. One
+                click and a Save; until then, shoppers don't see Wingify search or recommendations.
               </p>
             ) : null}
           </div>
