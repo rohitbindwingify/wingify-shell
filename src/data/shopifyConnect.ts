@@ -57,7 +57,7 @@ export const COMMERCE_SITES: CommerceSite[] = [
 export const SETUP_STEPS = [
   { id: "link", label: "Link your store to the site", done: "Linked to {site}" },
   { id: "token", label: "Secure the connection", done: "Secure connection created" },
-  { id: "pixel", label: "Turn on shopper tracking", done: "Tracking page views, product views and purchases" },
+  { id: "pixel", label: "Turn on shopper tracking", done: "Tracking shoppers who accept cookies" },
   {
     id: "sync",
     label: "Sync your catalog",
@@ -295,3 +295,32 @@ export const STORE_SETTINGS_NAV = [
   "Customer privacy",
   "Policies",
 ] as const;
+
+/**
+ * App blocks the merchant places in the theme editor. Shopify never adds blocks for an
+ * app, so each placement gets its own row, status and deep link (addAppBlockId on the
+ * template, previewPath on a bestseller so the editor opens on a real product).
+ */
+export type BlockId = "fbt" | "ymal-product" | "ymal-cart" | "merch-grid" | "merch-grid-custom";
+
+export const BLOCK_PLACEMENTS: {
+  id: BlockId;
+  page: string;
+  name: string;
+  /** Theme template the deep link targets. */
+  template: string;
+  /** Set when collections use a custom template the default block doesn't reach. */
+  customTemplate?: { collections: string[] };
+}[] = [
+  { id: "fbt", page: "Product page", name: "Frequently bought together", template: "product" },
+  { id: "ymal-product", page: "Product page", name: "You may also like", template: "product" },
+  { id: "ymal-cart", page: "Cart", name: "You may also like", template: "cart" },
+  { id: "merch-grid", page: "Collection pages", name: "Merchandising grid", template: "collection" },
+  {
+    id: "merch-grid-custom",
+    page: "Collection pages",
+    name: "Merchandising grid",
+    template: "collection.sale",
+    customTemplate: { collections: ["Summer Sale", "Last chance"] },
+  },
+];

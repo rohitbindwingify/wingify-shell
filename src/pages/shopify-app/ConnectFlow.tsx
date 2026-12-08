@@ -47,10 +47,15 @@ import {
   SETUP_STEPS,
   SHOPIFY_STORE,
   SIGNED_IN_AS,
+  BLOCK_PLACEMENTS,
+  type BlockId,
   type CommerceSite,
   type ConnectScenario,
 } from "@/data/shopifyConnect";
 import AppSettings, {
+  BlocksChecklist,
+  blocksAdded,
+  type BlocksPlaced,
   LastSyncDetails,
   ThemeEmbedSetup,
   SyncProgress,
@@ -892,7 +897,11 @@ function DoneCard({
   onSyncAgain,
   lastSync,
   onOpenSettings,
+  blocks,
+  onBlockPlaced,
 }: {
+  blocks: BlocksPlaced;
+  onBlockPlaced: (id: BlockId) => void;
   site: CommerceSite;
   account: string;
   tag: TagState;
@@ -909,6 +918,8 @@ function DoneCard({
   onOpenSettings: () => void;
 }) {
   const waitingOnSync = tag === "on" && firstSync;
+  const added = blocksAdded(blocks);
+  const allPlaced = added === BLOCK_PLACEMENTS.length;
 
   return (
     <div className="flex flex-col gap-6">
@@ -919,11 +930,15 @@ function DoneCard({
               {SHOPIFY_STORE.name} is connected
             </h2>
             <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
-              {syncRunning
-                ? "Tracking is on and your catalog is syncing in the background. You can close the app; nothing else to finish."
-                : tag === "on"
-                  ? "Products and shopper activity now flow to Wingify Commerce."
-                  : "Products and shopper activity now flow to Wingify Commerce. One step left: turn it on in your theme."}
+              {tag !== "on"
+                ? syncRunning
+                  ? "Your catalog is syncing in the background. Next step: turn Wingify Commerce on in your theme, or shoppers won't see it."
+                  : "Products and shopper activity now flow to Wingify Commerce. Next step: turn it on in your theme, or shoppers won't see it."
+                : added === 0
+                  ? "Search is on in your theme. Next step: place your blocks so shoppers see recommendations and merchandising."
+                  : syncRunning
+                    ? "You're all set. Your catalog is syncing in the background, and search goes live when it finishes."
+                    : "Products and shopper activity now flow to Wingify Commerce."}
             </p>
           </div>
           <ConnectionVisual linked siteName={`${site.name} · Site ID ${site.siteId}`} />
@@ -947,6 +962,10 @@ function DoneCard({
               </dd>
             </div>
           </dl>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Tracking follows each shopper's cookie consent in Shopify. Shoppers who decline still
+            see recommendations, just less personalised.
+          </p>
         </CardContent>
       </Card>
 
@@ -973,6 +992,28 @@ function DoneCard({
             ) : null}
           </div>
           <ThemeEmbedSetup tag={tag} onTagChange={setTag} firstSync={firstSync} />
+        </CardContent>
+      </Card>
+
+      <Card
+        className={cn("rounded-2xl shadow-sm", tag === "on" && added === 0 && "border-foreground")}
+      >
+        <CardContent className="flex flex-col gap-6 p-8">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-base font-semibold tracking-tight text-foreground">
+                Place your blocks
+              </p>
+              <Badge tone={allPlaced ? "green" : "neutral"} size="sm">
+                {allPlaced ? "All added" : `${added} of ${BLOCK_PLACEMENTS.length} added`}
+              </Badge>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Shopify never adds app blocks for you. Recommendations and merchandising show only
+              where you place them.
+            </p>
+          </div>
+          <BlocksChecklist embedOn={tag === "on"} placed={blocks} onPlaced={onBlockPlaced} />
         </CardContent>
       </Card>
 
@@ -1076,6 +1117,8 @@ export default function ConnectFlow({
   const [loginKey, setLoginKey] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [tag, setTag] = useState<TagState>("off");
+  const [blocks, setBlocks] = useState<BlocksPlaced>({});
+  const placeBlock = (id: BlockId) => setBlocks((b) => ({ ...b, [id]: true }));
   const [synced, setSynced] = useState(0);
   const [syncRunning, setSyncRunning] = useState(false);
   const [syncStartedAt, setSyncStartedAt] = useState<number>();
@@ -1186,6 +1229,7 @@ export default function ConnectFlow({
     setActive(0);
     setFailed(false);
     setTag("off");
+    setBlocks({});
     setReconnectMode(false);
     setLoggedIn(false);
     setNotice(message);
@@ -1221,6 +1265,7 @@ export default function ConnectFlow({
       setActive(0);
       setFailed(false);
       setTag("off");
+      setBlocks({});
       setReconnectMode(false);
       setLoggedIn(true);
       setAccount(email);
@@ -1347,6 +1392,8 @@ export default function ConnectFlow({
         account={account}
         tag={tag}
         onTagChange={setTag}
+        blocks={blocks}
+        onBlockPlaced={placeBlock}
         synced={synced}
         total={CATALOG_TOTAL}
         syncRunning={syncRunning}
@@ -1368,6 +1415,8 @@ export default function ConnectFlow({
         account={account}
         tag={tag}
         setTag={setTag}
+        blocks={blocks}
+        onBlockPlaced={placeBlock}
         synced={synced}
         syncRunning={syncRunning}
         syncStartedAt={syncStartedAt}

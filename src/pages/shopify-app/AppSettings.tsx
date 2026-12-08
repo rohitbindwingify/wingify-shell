@@ -5,8 +5,11 @@ import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
+  ChevronRight,
   ExternalLink,
   RefreshCw,
+  Sparkles,
 } from "@/components/icons/protoLucide";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +26,14 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { CATALOG, SHOPIFY_STORE, SYNC_STAGES, type CommerceSite } from "@/data/shopifyConnect";
+import {
+  BLOCK_PLACEMENTS,
+  CATALOG,
+  SHOPIFY_STORE,
+  SYNC_STAGES,
+  type BlockId,
+  type CommerceSite,
+} from "@/data/shopifyConnect";
 
 export type TagState = "off" | "opened" | "on";
 
@@ -43,6 +53,95 @@ function clock(ms: number) {
 /** Share of the first sync left, in real-world minutes, planned for the worst case. */
 export function syncMinutesLeft(synced: number, total: number) {
   return CATALOG.worstCaseMinutes * (1 - synced / total);
+}
+
+/** A small spinner for the stage the system is working on right now. */
+function Spinner() {
+  return (
+    <span
+      className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-foreground/15 border-t-foreground"
+      aria-hidden
+    />
+  );
+}
+
+/**
+ * Sync stages and times, hidden until asked for. Revealed like an AI "show steps"
+ * panel: each line fades in, the current stage has its own loader.
+ */
+function SyncDetails({
+  stageIndex,
+  startedAt,
+  expectedBy,
+}: {
+  stageIndex: number;
+  startedAt?: number;
+  expectedBy?: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <div className="space-y-3">
+      <Button
+        variant="ghost"
+        size="sm"
+        className="-ml-2 h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Sparkles className="size-3.5" strokeWidth={1.75} aria-hidden />
+        {open ? "Hide what's happening" : "Show what's happening"}
+        <Chevron className="size-3.5" strokeWidth={1.75} aria-hidden />
+      </Button>
+      {open ? (
+        <ul className="space-y-2.5 border-l border-border pl-4">
+          {SYNC_STAGES.map((s, i) => {
+            const state =
+              i < stageIndex || stageIndex === -1 ? "done" : i === stageIndex ? "active" : "next";
+            return (
+              <li
+                key={s.id}
+                className="flex items-center gap-2.5 text-sm duration-300 animate-in fade-in slide-in-from-top-1 fill-mode-both"
+                style={{ animationDelay: `${i * 90}ms` }}
+              >
+                {state === "done" ? (
+                  <Check className="size-3.5 shrink-0 text-foreground" strokeWidth={2.5} aria-hidden />
+                ) : state === "active" ? (
+                  <Spinner />
+                ) : (
+                  <span className="flex size-3.5 shrink-0 items-center justify-center" aria-hidden>
+                    <span className="size-1 rounded-full bg-muted-foreground/50" />
+                  </span>
+                )}
+                <span
+                  className={cn(
+                    state === "done" && "text-muted-foreground",
+                    state === "active" && "font-medium text-foreground",
+                    state === "next" && "text-muted-foreground/70"
+                  )}
+                >
+                  {s.label}
+                  {state === "active" ? <span className="animate-pulse">…</span> : null}
+                </span>
+                <span className="sr-only">
+                  {state === "done" ? "(done)" : state === "active" ? "(in progress)" : "(up next)"}
+                </span>
+              </li>
+            );
+          })}
+          {startedAt && expectedBy ? (
+            <li
+              className="flex items-center gap-2.5 text-xs text-muted-foreground duration-300 animate-in fade-in slide-in-from-top-1 fill-mode-both"
+              style={{ animationDelay: `${SYNC_STAGES.length * 90}ms` }}
+            >
+              <span className="size-3.5 shrink-0" aria-hidden />
+              Started {clock(startedAt)} · Expected by {clock(expectedBy)}
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+    </div>
+  );
 }
 
 /**
@@ -118,44 +217,7 @@ export function SyncProgress({
       </div>
 
       {detailed && running ? (
-        <>
-          <ol className="grid gap-2 sm:grid-cols-2">
-            {SYNC_STAGES.map((s, i) => {
-              const state = i < stageIndex || stageIndex === -1 ? "done" : i === stageIndex ? "active" : "next";
-              return (
-                <li key={s.id} className="flex items-center gap-2.5 text-sm">
-                  <span
-                    className={cn(
-                      "flex size-4 shrink-0 items-center justify-center rounded-full border",
-                      state === "done" && "border-foreground bg-foreground text-background",
-                      state === "active" && "border-foreground",
-                      state === "next" && "border-dashed border-border"
-                    )}
-                    aria-hidden
-                  >
-                    {state === "done" ? <Check className="size-2.5" strokeWidth={3} /> : null}
-                    {state === "active" ? <span className="size-1.5 rounded-full bg-foreground" /> : null}
-                  </span>
-                  <span className={state === "next" ? "text-muted-foreground" : "text-foreground"}>
-                    {s.label}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-          {startedAt && expectedBy ? (
-            <dl className="grid grid-cols-2 gap-4 rounded-xl bg-muted/40 p-4 text-sm">
-              <div>
-                <dt className="text-xs text-muted-foreground">Started</dt>
-                <dd className="font-medium text-foreground">{clock(startedAt)}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Expected time</dt>
-                <dd className="font-medium text-foreground">{clock(expectedBy)}</dd>
-              </div>
-            </dl>
-          ) : null}
-        </>
+        <SyncDetails stageIndex={stageIndex} startedAt={startedAt} expectedBy={expectedBy} />
       ) : null}
     </div>
   );
@@ -296,6 +358,132 @@ export function ThemeEmbedSetup({
   );
 }
 
+/** Which blocks are placed in the live theme, keyed by placement. */
+export type BlocksPlaced = Partial<Record<BlockId, boolean>>;
+
+export function blocksAdded(placed: BlocksPlaced) {
+  return BLOCK_PLACEMENTS.filter((b) => placed[b.id]).length;
+}
+
+/**
+ * "Place your blocks": recommendations and merchandising only show where the merchant
+ * places an app block, and Shopify never places them for an app. One row per placement,
+ * each with a status and a deep link into the theme editor on the right template
+ * (addAppBlockId, previewPath on a bestseller). The button becomes Manage once placed.
+ * Locked until the app embed is on, so there's only ever one next action.
+ */
+export function BlocksChecklist({
+  embedOn,
+  placed,
+  onPlaced,
+}: {
+  embedOn: boolean;
+  placed: BlocksPlaced;
+  onPlaced: (id: BlockId) => void;
+}) {
+  // Opened in the editor / being checked; placed state lives with the parent.
+  const [pending, setPending] = useState<Partial<Record<BlockId, "opened" | "checking">>>({});
+
+  // Prototype: detect the Save a few seconds after the editor opens, as the real app
+  // would by re-reading the theme's templates when the merchant comes back.
+  useEffect(() => {
+    const timers = Object.entries(pending).map(([id, st]) =>
+      window.setTimeout(
+        () => {
+          if (st === "opened") setPending((p) => ({ ...p, [id]: "checking" }));
+          else {
+            setPending((p) => {
+              const next = { ...p };
+              delete next[id as BlockId];
+              return next;
+            });
+            onPlaced(id as BlockId);
+          }
+        },
+        st === "opened" ? 4000 : 1200
+      )
+    );
+    return () => timers.forEach((t) => window.clearTimeout(t));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending]);
+
+  return (
+    <div className={cn("space-y-4", !embedOn && "opacity-60")}>
+      <ul className="divide-y divide-border rounded-xl border border-border">
+        {BLOCK_PLACEMENTS.map((b) => {
+          const isPlaced = !!placed[b.id];
+          const st = pending[b.id];
+          return (
+            <li key={b.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-medium text-foreground">
+                    {b.page}
+                    <span className="font-normal text-muted-foreground"> · {b.name}</span>
+                  </p>
+                  {b.customTemplate ? (
+                    <Badge tone="amber" size="sm">
+                      Custom template
+                    </Badge>
+                  ) : null}
+                </div>
+                {b.customTemplate ? (
+                  <p className="text-xs text-muted-foreground">
+                    {b.customTemplate.collections.join(" and ")} use{" "}
+                    <span className="font-mono">{b.template}</span>, so the grid isn't there by
+                    default.
+                  </p>
+                ) : null}
+                {st ? (
+                  <p className="text-xs text-muted-foreground">
+                    {st === "opened"
+                      ? "Placed in the theme editor. Press Save there and we'll detect it."
+                      : "Checking your theme…"}
+                  </p>
+                ) : null}
+              </div>
+              <Badge tone={isPlaced ? "green" : "neutral"} size="sm">
+                {isPlaced ? "Added" : "Not added"}
+              </Badge>
+              {st === "opened" ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => setPending((p) => ({ ...p, [b.id]: "checking" }))}
+                >
+                  <RefreshCw className="size-3.5" strokeWidth={1.75} aria-hidden />
+                  Check now
+                </Button>
+              ) : st === "checking" ? (
+                <Button variant="outline" size="sm" disabled>
+                  Checking…
+                </Button>
+              ) : (
+                <Button
+                  variant={isPlaced ? "ghost" : "outline"}
+                  size="sm"
+                  className="w-24 gap-1.5"
+                  disabled={!embedOn}
+                  onClick={() => (isPlaced ? undefined : setPending((p) => ({ ...p, [b.id]: "opened" })))}
+                >
+                  {isPlaced ? "Manage" : "Add"}
+                  <ExternalLink className="size-3.5" strokeWidth={1.75} aria-hidden />
+                </Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        {embedOn ? "" : "Turn on the app embed first, then place your blocks. "}
+        The theme editor shows sample products; your real recommendations appear on the live
+        store.
+      </p>
+    </div>
+  );
+}
+
 type Confirm = "disconnect" | "switch" | "site" | null;
 
 function Section({
@@ -390,7 +578,11 @@ export default function AppSettings({
   lastSync,
   notify,
   onNotifyChange,
+  blocks,
+  onBlockPlaced,
 }: {
+  blocks: BlocksPlaced;
+  onBlockPlaced: (id: BlockId) => void;
   syncStartedAt?: number;
   syncDoneBy?: number;
   /** The first full sync is running: the storefront block waits for it. */
@@ -544,7 +736,7 @@ export default function AppSettings({
 
       <Section
         title="Shopper tracking"
-        description="Page views, product views and purchases, so results learn."
+        description="Page views, product views and purchases, only from shoppers who accept cookies. Shoppers who decline still see recommendations, just less personalised."
       >
         <div className="flex items-start justify-between gap-6">
           <div className="space-y-1">
@@ -573,6 +765,13 @@ export default function AppSettings({
           </Row>
         </dl>
         <ThemeEmbedSetup tag={tag} onTagChange={onTagChange} firstSync={firstSync} />
+        <div className="space-y-1 pt-2">
+          <p className="text-sm font-medium text-foreground">Blocks</p>
+          <p className="text-sm text-muted-foreground">
+            Recommendations and merchandising show only where you place them.
+          </p>
+        </div>
+        <BlocksChecklist embedOn={tag === "on"} placed={blocks} onPlaced={onBlockPlaced} />
       </Section>
 
       <Separator />
