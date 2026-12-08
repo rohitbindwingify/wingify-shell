@@ -919,11 +919,13 @@ function DoneCard({
               {SHOPIFY_STORE.name} is connected
             </h2>
             <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
-              {syncRunning
-                ? "Tracking is on and your catalog is syncing in the background. You can close the app; nothing else to finish."
-                : tag === "on"
-                  ? "Products and shopper activity now flow to Wingify Commerce."
-                  : "Products and shopper activity now flow to Wingify Commerce. One step left: turn it on in your theme."}
+              {tag !== "on"
+                ? syncRunning
+                  ? "Your catalog is syncing in the background. Next step: turn Wingify Commerce on in your theme, or shoppers won't see it."
+                  : "Products and shopper activity now flow to Wingify Commerce. Next step: turn it on in your theme, or shoppers won't see it."
+                : syncRunning
+                  ? "You're all set. Your catalog is syncing in the background, and search goes live when it finishes."
+                  : "Products and shopper activity now flow to Wingify Commerce."}
             </p>
           </div>
           <ConnectionVisual linked siteName={`${site.name} · Site ID ${site.siteId}`} />
