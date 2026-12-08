@@ -949,6 +949,10 @@ function DoneCard({
               </dd>
             </div>
           </dl>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Tracking follows each shopper's cookie consent in Shopify. Shoppers who decline still
+            see recommendations, just less personalised.
+          </p>
         </CardContent>
       </Card>
 

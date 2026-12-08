@@ -544,7 +544,7 @@ export default function AppSettings({
 
       <Section
         title="Shopper tracking"
-        description="Page views, product views and purchases, so results learn."
+        description="Page views, product views and purchases, only from shoppers who accept cookies. Shoppers who decline still see recommendations, just less personalised."
       >
         <div className="flex items-start justify-between gap-6">
           <div className="space-y-1">

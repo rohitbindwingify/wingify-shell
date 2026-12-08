@@ -57,7 +57,7 @@ export const COMMERCE_SITES: CommerceSite[] = [
 export const SETUP_STEPS = [
   { id: "link", label: "Link your store to the site", done: "Linked to {site}" },
   { id: "token", label: "Secure the connection", done: "Secure connection created" },
-  { id: "pixel", label: "Turn on shopper tracking", done: "Tracking page views, product views and purchases" },
+  { id: "pixel", label: "Turn on shopper tracking", done: "Tracking shoppers who accept cookies" },
   {
     id: "sync",
     label: "Sync your catalog",
