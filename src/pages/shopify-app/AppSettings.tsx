@@ -5,8 +5,11 @@ import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
+  ChevronRight,
   ExternalLink,
   RefreshCw,
+  Sparkles,
 } from "@/components/icons/protoLucide";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -43,6 +46,95 @@ function clock(ms: number) {
 /** Share of the first sync left, in real-world minutes, planned for the worst case. */
 export function syncMinutesLeft(synced: number, total: number) {
   return CATALOG.worstCaseMinutes * (1 - synced / total);
+}
+
+/** A small spinner for the stage the system is working on right now. */
+function Spinner() {
+  return (
+    <span
+      className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-foreground/15 border-t-foreground"
+      aria-hidden
+    />
+  );
+}
+
+/**
+ * Sync stages and times, hidden until asked for. Revealed like an AI "show steps"
+ * panel: each line fades in, the current stage has its own loader.
+ */
+function SyncDetails({
+  stageIndex,
+  startedAt,
+  expectedBy,
+}: {
+  stageIndex: number;
+  startedAt?: number;
+  expectedBy?: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <div className="space-y-3">
+      <Button
+        variant="ghost"
+        size="sm"
+        className="-ml-2 h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Sparkles className="size-3.5" strokeWidth={1.75} aria-hidden />
+        {open ? "Hide what's happening" : "Show what's happening"}
+        <Chevron className="size-3.5" strokeWidth={1.75} aria-hidden />
+      </Button>
+      {open ? (
+        <ul className="space-y-2.5 border-l border-border pl-4">
+          {SYNC_STAGES.map((s, i) => {
+            const state =
+              i < stageIndex || stageIndex === -1 ? "done" : i === stageIndex ? "active" : "next";
+            return (
+              <li
+                key={s.id}
+                className="flex items-center gap-2.5 text-sm duration-300 animate-in fade-in slide-in-from-top-1 fill-mode-both"
+                style={{ animationDelay: `${i * 90}ms` }}
+              >
+                {state === "done" ? (
+                  <Check className="size-3.5 shrink-0 text-foreground" strokeWidth={2.5} aria-hidden />
+                ) : state === "active" ? (
+                  <Spinner />
+                ) : (
+                  <span className="flex size-3.5 shrink-0 items-center justify-center" aria-hidden>
+                    <span className="size-1 rounded-full bg-muted-foreground/50" />
+                  </span>
+                )}
+                <span
+                  className={cn(
+                    state === "done" && "text-muted-foreground",
+                    state === "active" && "font-medium text-foreground",
+                    state === "next" && "text-muted-foreground/70"
+                  )}
+                >
+                  {s.label}
+                  {state === "active" ? <span className="animate-pulse">…</span> : null}
+                </span>
+                <span className="sr-only">
+                  {state === "done" ? "(done)" : state === "active" ? "(in progress)" : "(up next)"}
+                </span>
+              </li>
+            );
+          })}
+          {startedAt && expectedBy ? (
+            <li
+              className="flex items-center gap-2.5 text-xs text-muted-foreground duration-300 animate-in fade-in slide-in-from-top-1 fill-mode-both"
+              style={{ animationDelay: `${SYNC_STAGES.length * 90}ms` }}
+            >
+              <span className="size-3.5 shrink-0" aria-hidden />
+              Started {clock(startedAt)} · Expected by {clock(expectedBy)}
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+    </div>
+  );
 }
 
 /**
@@ -118,44 +210,7 @@ export function SyncProgress({
       </div>
 
       {detailed && running ? (
-        <>
-          <ol className="grid gap-2 sm:grid-cols-2">
-            {SYNC_STAGES.map((s, i) => {
-              const state = i < stageIndex || stageIndex === -1 ? "done" : i === stageIndex ? "active" : "next";
-              return (
-                <li key={s.id} className="flex items-center gap-2.5 text-sm">
-                  <span
-                    className={cn(
-                      "flex size-4 shrink-0 items-center justify-center rounded-full border",
-                      state === "done" && "border-foreground bg-foreground text-background",
-                      state === "active" && "border-foreground",
-                      state === "next" && "border-dashed border-border"
-                    )}
-                    aria-hidden
-                  >
-                    {state === "done" ? <Check className="size-2.5" strokeWidth={3} /> : null}
-                    {state === "active" ? <span className="size-1.5 rounded-full bg-foreground" /> : null}
-                  </span>
-                  <span className={state === "next" ? "text-muted-foreground" : "text-foreground"}>
-                    {s.label}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-          {startedAt && expectedBy ? (
-            <dl className="grid grid-cols-2 gap-4 rounded-xl bg-muted/40 p-4 text-sm">
-              <div>
-                <dt className="text-xs text-muted-foreground">Started</dt>
-                <dd className="font-medium text-foreground">{clock(startedAt)}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Expected time</dt>
-                <dd className="font-medium text-foreground">{clock(expectedBy)}</dd>
-              </div>
-            </dl>
-          ) : null}
-        </>
+        <SyncDetails stageIndex={stageIndex} startedAt={startedAt} expectedBy={expectedBy} />
       ) : null}
     </div>
   );
