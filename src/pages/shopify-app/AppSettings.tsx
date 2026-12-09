@@ -9,7 +9,6 @@ import {
   ChevronRight,
   ExternalLink,
   RefreshCw,
-  Sparkles,
 } from "@/components/icons/protoLucide";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -89,7 +88,6 @@ function SyncDetails({
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        <Sparkles className="size-3.5" strokeWidth={1.75} aria-hidden />
         {open ? "Hide what's happening" : "Show what's happening"}
         <Chevron className="size-3.5" strokeWidth={1.75} aria-hidden />
       </Button>
