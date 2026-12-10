@@ -39,12 +39,14 @@ function pinKeyFor(path: string): PinKey {
 type UIState = {
   /** docked = persistent embedded sub-nav panel; undocked = hover flyout */
   isDocked: boolean;
+  /** Standalone Commerce keeps its own dock state, so it opens collapsed the first time. */
+  commerceIsDocked: boolean;
   /** Wingify suite pins. Only pinnable paths may ever appear here. */
   pinnedPaths: string[];
   /** Standalone Commerce pins (paths under /commerce-app). */
   commercePinnedPaths: string[];
-  toggleDock: () => void;
-  setDocked: (docked: boolean) => void;
+  toggleDock: (product?: "wingify" | "commerce") => void;
+  setDocked: (docked: boolean, product?: "wingify" | "commerce") => void;
   unpin: (path: string) => void;
   pin: (path: string) => void;
 };
@@ -53,10 +55,17 @@ export const useUIStore = create<UIState>()(
   persist(
     (set) => ({
       isDocked: false,
+      commerceIsDocked: false,
       pinnedPaths: [...defaultPinnedPathsFor("wingify")],
       commercePinnedPaths: [...defaultPinnedPathsFor("commerce")],
-      toggleDock: () => set((s) => ({ isDocked: !s.isDocked })),
-      setDocked: (docked) => set({ isDocked: docked }),
+      toggleDock: (product = "wingify") =>
+        set((s) =>
+          product === "commerce"
+            ? { commerceIsDocked: !s.commerceIsDocked }
+            : { isDocked: !s.isDocked }
+        ),
+      setDocked: (docked, product = "wingify") =>
+        set(product === "commerce" ? { commerceIsDocked: docked } : { isDocked: docked }),
       unpin: (path) =>
         set((s) => {
           const key = pinKeyFor(path);
@@ -90,8 +99,6 @@ export const useUIStore = create<UIState>()(
         return {
           ...current,
           ...p,
-          // Every load starts with the nav collapsed; docking lasts for the session only.
-          isDocked: false,
           commercePinnedPaths: clampPinned(
             Array.isArray(p.commercePinnedPaths)
               ? p.commercePinnedPaths
