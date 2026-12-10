@@ -1,28 +1,39 @@
 /**
  * Commerce → Search → Configuration (v1, no AI).
- * Body follows the "5c · Search configuration v1" artboard: left settings panel
- * (one Discovery↔Precision slider, importance per field with Custom, boost, rules,
- * synonyms) and a live results preview on the right. Chrome comes from AppLayout.
+ * Body follows the "Search config · builder with live preview" page of the design
+ * canvas: settings on the left (5c: one Discovery↔Precision slider, importance per
+ * field with Custom, boost, rules, synonyms), live results in the middle, and the
+ * Wingz assistant docked on the right (frames 0–4, 3b, 3c). Chrome comes from AppLayout.
  * Everything is client-side over dummy data.
  */
 
 import { useMemo, useState } from "react";
 import {
+  ArrowDown,
+  ArrowRight,
   Check,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
+  CornerUpRight,
+  Ellipsis,
+  Equal,
+  Flag,
+  Lightbulb,
+  ListFilter,
+  Sparkles,
+  Target,
+  TrendingUp,
   ExternalLink,
   ImageIcon,
-  Info,
   Plus,
   Search,
   Trash2,
-  Undo2,
   X,
 } from "@/components/icons/protoLucide";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,12 +42,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import SearchConfigHeader from "@/components/commerce/SearchConfigHeader";
+import SearchAssistantPanel, {
+  type ImpactRow,
+  type SearchAssistantApi,
+} from "@/components/commerce/SearchAssistantPanel";
+import { NavWingzIcon } from "@/components/icons/sidebarNavIcons";
 
 /* ------------------------------------------------------------------ data */
 
@@ -65,15 +80,16 @@ const INITIAL_FIELDS: Field[] = [
   { key: "description", importance: "medium", weight: 6, meaning: true },
 ];
 
+// Product photos: DummyJSON (dummyjson.com) demo catalog, stored in public/commerce/products.
 const PRODUCTS = [
-  { name: "Longines Master Collection", price: "€1,499.99", popularity: 0.4 },
-  { name: "Brown Leather Belt Watch", price: "€89.99", popularity: 0.7 },
-  { name: "Tartan Dress", price: "€39.99", popularity: 0.6 },
-  { name: "Sports Sneakers Off White Red", price: "€119.99", popularity: 0.9 },
-  { name: "Tropical Earring", price: "€19.99", popularity: 0.8 },
-  { name: "Corset With Black Skirt", price: "€79.99", popularity: 0.3 },
-  { name: "Black Women’s Gown", price: "€129.99", popularity: 0.5 },
-  { name: "Black Sun Glasses", price: "€29.99", popularity: 0.6 },
+  { name: "Longines Master Collection", price: "€1,499.99", popularity: 0.4, img: "longines-master-collection" },
+  { name: "Brown Leather Belt Watch", price: "€89.99", popularity: 0.7, img: "brown-leather-belt-watch" },
+  { name: "Tartan Dress", price: "€39.99", popularity: 0.6, img: "tartan-dress" },
+  { name: "Sports Sneakers Off White Red", price: "€119.99", popularity: 0.9, img: "sports-sneakers" },
+  { name: "Tropical Earring", price: "€19.99", popularity: 0.8, img: "tropical-earring" },
+  { name: "Corset With Black Skirt", price: "€79.99", popularity: 0.3, img: "corset-black-skirt" },
+  { name: "Black Women’s Gown", price: "€129.99", popularity: 0.5, img: "black-womens-gown" },
+  { name: "Black Sun Glasses", price: "€29.99", popularity: 0.6, img: "black-sun-glasses" },
 ];
 
 /** Keyword match per attribute + semantic match, per product, for the sample searches. */
@@ -107,24 +123,24 @@ const NO_RESULT_SEARCHES = [
 ];
 
 const BALANCE = [
-  { label: "Max discovery", thr: 0.1, sem: 80, detail: "Shows almost everything related. Expect long result pages." },
-  { label: "Discovery", thr: 0.2, sem: 65, detail: "Leans on meaning: related products show up even without the exact words." },
-  { label: "Balanced", thr: 0.3, sem: 50, detail: "Keywords and meaning count the same. A good start for most catalogs." },
-  { label: "Precision", thr: 0.4, sem: 35, detail: "Leans on keywords: fewer results, closer to what was typed." },
-  { label: "Max precision", thr: 0.5, sem: 20, detail: "Only close matches. Some searches may return nothing." },
+  { label: "Very broad", thr: 0.1, sem: 80, detail: "Shoppers see almost everything related to their search. Great for inspiration, but they’ll scroll more." },
+  { label: "Broad", thr: 0.2, sem: 65, detail: "Shoppers find related products even when they use different words, like a gown when they search “dress”." },
+  { label: "Balanced", thr: 0.3, sem: 50, detail: "Shoppers get what they typed plus close alternatives. A safe choice for most stores." },
+  { label: "Focused", thr: 0.4, sem: 35, detail: "Shoppers see fewer results that closely match their words. Less scrolling, fewer surprises." },
+  { label: "Very focused", thr: 0.5, sem: 20, detail: "Shoppers only see very close matches. Some searches may show nothing, so keep an eye on them." },
 ];
 
 const BOOST_OPTIONS = ["Off", "Low", "Medium", "High"] as const;
 const BOOST_FACTOR = [0, 0.05, 0.1, 0.18];
 const BOOST_EFFECT = [
-  "Popularity does not change the order.",
-  "Popular products move up a little when scores are close.",
-  "Popular products move up when scores are close.",
-  "Popular products move up even past slightly better matches.",
+  "Products are ordered only by how well they match the search.",
+  "If two products match equally well, the more popular one shows first.",
+  "Popular products get a clear nudge up among good matches. A good fit for most stores.",
+  "Best sellers can jump ahead of slightly better matches. Useful when a few products drive most sales.",
 ];
 
 const STRATEGIES = [
-  { name: "Black Friday – dresses", meta: "3 searches · precision, 2 pins" },
+  { name: "Black Friday – dresses", meta: "3 searches · focused results · 2 pinned products" },
   { name: "Gifts for him", meta: "5 searches · 1 filter" },
 ];
 
@@ -235,38 +251,12 @@ function Segmented<T extends string>({
   );
 }
 
-function Note({ tone = "neutral", children }: { tone?: "neutral" | "success" | "info"; children: React.ReactNode }) {
-  return (
-    <div
-      className={cn(
-        "rounded-lg px-4 py-3 text-sm leading-5",
-        tone === "neutral" && "bg-muted text-foreground",
-        tone === "success" && "bg-success-bg text-success-fg",
-        tone === "info" && "bg-info-bg text-info-fg",
-      )}
-    >
-      {children}
-    </div>
-  );
-}
-
-function SectionTitle({ children, hint }: { children: React.ReactNode; hint?: string }) {
-  return (
-    <div className="space-y-1">
-      <h3 className="text-sm font-semibold text-foreground">{children}</h3>
-      {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------------ page */
 
 export default function SearchConfigurationPage() {
   // settings
   const [level, setLevel] = useState(2);
   const [fields, setFields] = useState<Field[]>(INITIAL_FIELDS);
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const [addOpen, setAddOpen] = useState(false);
   const [boost, setBoost] = useState(1);
   const [synonyms, setSynonyms] = useState<Synonym[]>(INITIAL_SYNONYMS);
   const [tuned, setTuned] = useState<{ from: number } | null>(null);
@@ -287,6 +277,12 @@ export default function SearchConfigurationPage() {
   const [details, setDetails] = useState(false);
   const [view, setView] = useState<"grid" | "list">("grid");
   const [topTab, setTopTab] = useState<"top" | "zero">("top");
+
+  // assistant (always docked on the right)
+  const [aiOpen, setAiOpen] = useState(true);
+  const [ask, setAsk] = useState<{ text: string; n: number } | null>(null);
+  const [aiTouched, setAiTouched] = useState<"level" | "syn" | null>(null);
+  const [settingsTab, setSettingsTab] = useState("rel");
 
   const snapshot = JSON.stringify({ level, fields, boost, synonyms });
   const dirty = snapshot !== saved;
@@ -344,324 +340,428 @@ export default function SearchConfigurationPage() {
     setSynForm(false);
   };
 
+  const visibleNames = (lv: number, f: Field[], b: number, syn: Synonym[], q: string) =>
+    scoreAll(q, f, lv, b, syn)
+      .filter((x) => x.total >= BALANCE[lv].thr)
+      .map((x) => PRODUCTS[x.i].name);
+
+  const flash = (what: "level" | "syn") => {
+    setAiTouched(what);
+    window.setTimeout(() => setAiTouched((t) => (t === what ? null : t)), 2400);
+  };
+
+  const assistantApi: SearchAssistantApi = {
+    level,
+    levelLabel: (lv) => BALANCE[lv].label,
+    levelThreshold: (lv) => BALANCE[lv].thr,
+    run: (q, lv = level) => {
+      const all = scoreAll(q, fields, lv, boost, synonyms);
+      const t = BALANCE[lv].thr;
+      return {
+        count: all.filter((x) => x.total >= t).length,
+        names: all.filter((x) => x.total >= t).map((x) => PRODUCTS[x.i].name),
+        hidden: all.filter((x) => x.total < t).map((x) => PRODUCTS[x.i].name),
+      };
+    },
+    setLevel: (lv) => {
+      setLevel(lv);
+      setTuned(null);
+      flash("level");
+    },
+    addSynonym: (syn) => {
+      setSynonyms((ss) => (ss.some((x) => norm(x.a) === norm(syn.a) && norm(x.b) === norm(syn.b)) ? ss : [...ss, syn]));
+      flash("syn");
+    },
+    removeSynonym: (syn) =>
+      setSynonyms((ss) => ss.filter((x) => !(norm(x.a) === norm(syn.a) && norm(x.b) === norm(syn.b)))),
+    preview: (q, hiddenToo) => {
+      setQuery(q);
+      if (hiddenToo) setShowHidden(true);
+    },
+    impact: (): ImpactRow[] =>
+      TOP_SEARCHES.map(({ q }) => {
+        const before = visibleNames(savedState.level, savedState.fields, savedState.boost, savedState.synonyms, q);
+        const after = visibleNames(level, fields, boost, synonyms, q);
+        return {
+          q,
+          before: before.length,
+          after: after.length,
+          lost: before.filter((n) => !after.includes(n)),
+          gained: after.filter((n) => !before.includes(n)),
+        };
+      }),
+    noResultSearches: NO_RESULT_SEARCHES,
+  };
+
+  const askWingz = (text: string) => {
+    setAiOpen(true);
+    setAsk((a) => ({ text, n: (a?.n ?? 0) + 1 }));
+  };
+
   return (
-    <div className="flex h-full min-h-0 flex-col px-12 pb-10 pt-10">
-      <SearchConfigHeader dirty={dirty} onSave={() => setSaved(snapshot)} />
+    <div className="flex h-full min-h-0 flex-col px-6 pb-6 pt-6">
+      <SearchConfigHeader
+        dirty={dirty}
+        onSave={() => setSaved(snapshot)}
+        aiOpen={aiOpen}
+        onToggleAI={() => setAiOpen((o) => !o)}
+      />
 
-      {/* page heading */}
-      <div className="mb-8">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Search configuration</h1>
-      </div>
+      <h1 className="sr-only">Search configuration</h1>
 
-      <div className="flex min-h-0 flex-1 gap-8">
+      <div className="flex min-h-0 flex-1 gap-5">
         {/* ---------------------------------------------------- settings */}
-        <aside className="flex w-[520px] shrink-0 flex-col overflow-hidden rounded-2xl border border-border bg-card">
-          <Tabs defaultValue="rel" className="flex min-h-0 flex-1 flex-col">
-            <div className="px-6 pt-5">
-              <TabsList variant="underline" className="w-full">
-                <TabsTrigger value="rel">Relevance</TabsTrigger>
-                <TabsTrigger value="syn">
-                  Synonyms <span className="ml-1.5 text-muted-foreground">{synonyms.length}</span>
+        <aside
+          className={cn(
+            "flex shrink-0 flex-col overflow-hidden rounded-2xl border border-border bg-card transition-[width] duration-500 ease-in-out motion-reduce:transition-none",
+            aiOpen ? "w-[clamp(300px,22vw,360px)]" : "w-[clamp(340px,28vw,440px)]",
+          )}
+        >
+          <Tabs value={settingsTab} onValueChange={setSettingsTab} className="flex min-h-0 flex-1 flex-col">
+            {/* compact pill tabs, app-style */}
+            <div className="px-3 pt-3">
+              <TabsList className="grid h-9 w-full grid-cols-2 rounded-full p-1">
+                <TabsTrigger value="rel" className="rounded-full text-xs">Matching</TabsTrigger>
+                <TabsTrigger value="syn" className="gap-1.5 rounded-full text-xs">
+                  Synonyms
+                  <span className="rounded-full bg-background px-1.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
+                    {synonyms.length}
+                  </span>
+                  {aiTouched === "syn" && <span className="size-1.5 rounded-full bg-foreground" aria-label="changed by Wingz" />}
                 </TabsTrigger>
               </TabsList>
             </div>
 
-            <TabsContent value="rel" className="mt-0 min-h-0 flex-1 overflow-y-auto px-6 py-6">
-              <div className="space-y-8">
-                {/* precision ↔ discovery */}
-                <section className="space-y-4">
-                  <SectionTitle>Precision or discovery</SectionTitle>
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium text-foreground">Discovery</span>
-                    <Badge variant="outline">{BALANCE[level].label}</Badge>
-                    <span className="font-medium text-foreground">Precision</span>
-                  </div>
-                  <Slider
-                    min={0}
-                    max={4}
-                    step={1}
-                    value={[level]}
-                    onValueChange={([v]) => {
-                      setLevel(v);
-                      setTuned(null);
-                    }}
-                    aria-label="Precision or discovery"
-                  />
-                  <div className="flex justify-between text-xs text-muted-foreground">
-                    <span>More results, more scroll</span>
-                    <span>Fewer, closer results</span>
-                  </div>
-                  <Note>
-                    <p>{BALANCE[level].detail}</p>
-                    <p className="mt-1 text-muted-foreground">
-                      Match threshold {thr.toFixed(2)} · meaning {BALANCE[level].sem}% · keywords{" "}
-                      {100 - BALANCE[level].sem}%
-                    </p>
-                  </Note>
-                  {tuned ? (
-                    <Note tone="success">
-                      <div className="flex items-start justify-between gap-3">
-                        <p>
-                          Tested 10 setups on your top 50 searches. <strong>Precision</strong> gave the best
-                          click-through: +6% on “dress”, fewer earrings in the results.
+            <TabsContent value="rel" className="mt-0 min-h-0 flex-1 overflow-y-auto px-3 pb-4 pt-3">
+              <Accordion type="multiple" defaultValue={["match", "fields"]} className="space-y-2">
+                {/* ---------- how closely results match */}
+                <SettingCard
+                  value="match"
+                  icon={<Target className="size-4" aria-hidden />}
+                  title="How closely results match"
+                  summary={`${BALANCE[level].label} · ${visible.length} for “${norm(query) || "…"}”`}
+                  highlight={aiTouched === "level"}
+                  badge={aiTouched === "level" ? <SetByWingz /> : undefined}
+                >
+                  <div className="space-y-3">
+                    <div className="space-y-3 rounded-xl border border-border px-3 pb-2.5 pt-3">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span key={level} className="text-sm font-semibold text-foreground animate-fade-in">
+                          {BALANCE[level].label}
+                        </span>
+                        <span className="text-[11px] tabular-nums text-muted-foreground">{level + 1} of {BALANCE.length}</span>
+                      </div>
+                      <Slider
+                        min={0}
+                        max={4}
+                        step={1}
+                        value={[level]}
+                        onValueChange={([v]) => {
+                          setLevel(v);
+                          setTuned(null);
+                        }}
+                        aria-label="How closely results match, from broad to focused"
+                      />
+                      <div className="flex justify-between text-[11px] font-medium text-muted-foreground">
+                        <span>Broad</span>
+                        <span>Focused</span>
+                      </div>
+                    </div>
+
+                    <BalanceVisual level={level} query={norm(query)} count={visible.length} />
+
+                    {tuned ? (
+                      <div className="flex items-start gap-2.5 rounded-xl bg-success-bg px-3 py-2.5 text-xs leading-4 text-success-fg animate-fade-in-up">
+                        <Check className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                        <p className="flex-1">
+                          <strong>“{BALANCE[level].label}” works best.</strong> Clicks on “dress” up 6%, no more earrings.
                         </p>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="shrink-0 gap-1.5"
+                        <button
+                          type="button"
+                          className="shrink-0 font-semibold underline underline-offset-2"
                           onClick={() => {
                             setLevel(tuned.from);
                             setTuned(null);
                           }}
                         >
-                          <Undo2 aria-hidden />
                           Undo
-                        </Button>
+                        </button>
                       </div>
-                    </Note>
-                  ) : (
-                    <Button variant="secondary" className="w-full" onClick={autoTune} disabled={tuning}>
-                      {tuning ? "Testing 10 setups…" : "Auto-tune on my top searches"}
-                    </Button>
-                  )}
-                </section>
-
-                <Separator />
-
-                {/* searchable fields */}
-                <section className="space-y-4">
-                  <SectionTitle hint="Where to look for the words of a search, and how much each field counts. “Meaning” also matches related words.">
-                    Searchable fields
-                  </SectionTitle>
-                  <ul className="divide-y divide-border rounded-lg border border-border">
-                    {fields.map((f, idx) => (
-                      <li key={f.key} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2.5 px-4 py-3">
-                        <span className="text-sm font-medium text-foreground">{ATTR_LABEL[f.key]}</span>
-                        <div className="col-span-2 row-start-2 flex items-center gap-3">
-                        <Segmented<Importance>
-                          label={`${ATTR_LABEL[f.key]} importance`}
-                          value={f.importance}
-                          onChange={(v) => updateField(f.key, { importance: v })}
-                          options={[
-                            { value: "high", label: "High" },
-                            { value: "medium", label: "Medium" },
-                            { value: "low", label: "Low" },
-                            { value: "custom", label: "Custom" },
-                          ]}
-                        />
-                        {f.importance === "custom" && (
-                          <Input
-                            type="number"
-                            min={0}
-                            max={10}
-                            step={0.5}
-                            value={f.weight}
-                            onChange={(e) =>
-                              updateField(f.key, {
-                                weight: Math.max(0, Math.min(10, Number(e.target.value) || 0)),
-                              })
-                            }
-                            className="h-8 w-16"
-                            aria-label={`${ATTR_LABEL[f.key]} weight`}
-                          />
-                        )}
-                        </div>
-                        <div className="col-start-2 row-start-1 flex items-center gap-1">
-                          <Label className="mr-2 flex cursor-pointer items-center gap-1.5 text-xs font-normal text-muted-foreground">
-                            <Checkbox
-                              checked={f.meaning}
-                              onCheckedChange={(c) => updateField(f.key, { meaning: c === true })}
-                            />
-                            Meaning
-                          </Label>
-                          {showAdvanced && (
-                            <>
-                              <Button variant="ghost" size="icon" className="size-7" aria-label="Move up" disabled={idx === 0} onClick={() => moveField(idx, -1)}>
-                                <ChevronUp aria-hidden />
-                              </Button>
-                              <Button variant="ghost" size="icon" className="size-7" aria-label="Move down" disabled={idx === fields.length - 1} onClick={() => moveField(idx, 1)}>
-                                <ChevronDown aria-hidden />
-                              </Button>
-                            </>
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="size-7"
-                            aria-label={`Remove ${ATTR_LABEL[f.key]}`}
-                            disabled={fields.length === 1}
-                            onClick={() => setFields((fs) => fs.filter((x) => x.key !== f.key))}
-                          >
-                            <Trash2 aria-hidden />
-                          </Button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="flex items-center justify-between">
-                    <Button variant="outline" size="sm" className="gap-1.5" disabled={!unused.length} onClick={() => setAddOpen((o) => !o)}>
-                      <Plus aria-hidden />
-                      Add other searchable attributes
-                    </Button>
-                    <Button variant="link" size="sm" className="px-0" onClick={() => setShowAdvanced((v) => !v)}>
-                      {showAdvanced ? "Hide order" : "Change order"}
-                    </Button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={autoTune}
+                        disabled={tuning}
+                        className="group flex w-full items-center gap-3 rounded-xl border border-border bg-background px-3 py-2.5 text-left transition-colors hover:bg-muted disabled:opacity-70"
+                      >
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
+                          <Sparkles className={cn("size-4", tuning && "animate-pulse")} aria-hidden />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold text-foreground">
+                            {tuning ? "Testing on top searches…" : "Pick the best for me"}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">Keeps what shoppers click most</span>
+                        </span>
+                        <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
+                      </button>
+                    )}
                   </div>
-                  {addOpen && unused.length > 0 && (
-                    <div className="flex flex-wrap gap-2">
-                      {unused.map((k) => (
-                        <Button
-                          key={k}
-                          variant="secondary"
-                          size="sm"
-                          className="gap-1.5"
-                          onClick={() => {
-                            setFields((fs) => [...fs, { key: k, importance: "low", weight: 4, meaning: false }]);
-                            if (unused.length === 1) setAddOpen(false);
-                          }}
+                </SettingCard>
+
+                {/* ---------- what search looks at */}
+                <SettingCard
+                  value="fields"
+                  icon={<ListFilter className="size-4" aria-hidden />}
+                  title="What search looks at"
+                  summary={fields.map((f) => ATTR_LABEL[f.key]).join(", ")}
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between px-1 text-[11px] font-medium text-muted-foreground">
+                      <span>Product detail</span>
+                      <span className="flex items-center gap-6">
+                        <span>Importance</span>
+                        <span title="Also match words with the same meaning, like “sofa” for “couch”">Similar</span>
+                      </span>
+                    </div>
+                    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-background">
+                      {fields.map((f, idx) => (
+                        <li key={f.key} className="flex items-center gap-2 py-2 pl-3 pr-1.5">
+                          <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{ATTR_LABEL[f.key]}</span>
+                          <ImportancePicker
+                            field={f}
+                            onChange={(patch) => updateField(f.key, patch)}
+                          />
+                          <Switch
+                            checked={f.meaning}
+                            onCheckedChange={(c) => updateField(f.key, { meaning: c })}
+                            aria-label={`${ATTR_LABEL[f.key]}: also match similar words`}
+                            className="scale-75"
+                          />
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon" className="size-7" aria-label={`More for ${ATTR_LABEL[f.key]}`}>
+                                <Ellipsis aria-hidden />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-40">
+                              <DropdownMenuItem disabled={idx === 0} onSelect={() => moveField(idx, -1)}>
+                                <ChevronUp aria-hidden /> Move up
+                              </DropdownMenuItem>
+                              <DropdownMenuItem disabled={idx === fields.length - 1} onSelect={() => moveField(idx, 1)}>
+                                <ChevronDown aria-hidden /> Move down
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                disabled={fields.length === 1}
+                                onSelect={() => setFields((fs) => fs.filter((x) => x.key !== f.key))}
+                              >
+                                <Trash2 aria-hidden /> Remove
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </li>
+                      ))}
+                    </ul>
+                    {unused.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <span className="mr-0.5 text-xs text-muted-foreground">Add</span>
+                        {unused.map((k) => (
+                          <button
+                            key={k}
+                            type="button"
+                            onClick={() => setFields((fs) => [...fs, { key: k, importance: "low", weight: 4, meaning: false }])}
+                            className="flex h-7 items-center gap-1 rounded-full border border-dashed border-border px-2.5 text-xs font-medium text-foreground transition-colors hover:border-foreground/40 hover:bg-muted"
+                          >
+                            <Plus className="size-3" aria-hidden />
+                            {ATTR_LABEL[k]}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </SettingCard>
+
+                {/* ---------- best sellers */}
+                <SettingCard
+                  value="boost"
+                  icon={<TrendingUp className="size-4" aria-hidden />}
+                  title="Show best sellers first"
+                  summary={BOOST_OPTIONS[boost] === "Off" ? "Off" : `${BOOST_OPTIONS[boost]} nudge`}
+                >
+                  <div className="space-y-3">
+                    <div role="radiogroup" aria-label="Show best sellers first" className="grid grid-cols-4 gap-1.5">
+                      {BOOST_OPTIONS.map((o, i) => (
+                        <button
+                          key={o}
+                          type="button"
+                          role="radio"
+                          aria-checked={boost === i}
+                          onClick={() => setBoost(i)}
+                          className={cn(
+                            "flex flex-col items-center gap-1.5 rounded-xl border px-1 pb-2 pt-2.5 text-xs font-medium transition-colors",
+                            boost === i
+                              ? "border-foreground bg-background text-foreground"
+                              : "border-transparent bg-muted text-muted-foreground hover:text-foreground",
+                          )}
                         >
-                          <Plus aria-hidden />
-                          {ATTR_LABEL[k]}
-                        </Button>
+                          <span className="flex h-4 items-end gap-0.5" aria-hidden>
+                            {[1, 2, 3].map((n) => (
+                              <span
+                                key={n}
+                                className={cn("w-1 rounded-sm", n <= i ? "bg-foreground" : "bg-border")}
+                                style={{ height: `${n * 5 + 1}px` }}
+                              />
+                            ))}
+                          </span>
+                          {o}
+                        </button>
                       ))}
                     </div>
-                  )}
-                </section>
-
-                <Separator />
-
-                {/* boost */}
-                <section className="space-y-4">
-                  <SectionTitle hint="One level, instead of the custom ranking rules on popularity and boosts.">
-                    Boost popular products
-                  </SectionTitle>
-                  <Segmented
-                    label="Boost popular products"
-                    size="md"
-                    value={String(boost)}
-                    onChange={(v) => setBoost(Number(v))}
-                    options={BOOST_OPTIONS.map((o, i) => ({ value: String(i), label: o }))}
-                  />
-                  <Note>{BOOST_EFFECT[boost]}</Note>
-                  <p className="text-sm text-muted-foreground">
-                    Applies to all searches. What counts as popular is set on the algo.{" "}
-                    <a href="#" onClick={(e) => e.preventDefault()} className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-2 hover:underline">
-                      Edit in the Algo Lab
-                      <ExternalLink className="size-3.5" aria-hidden />
-                    </a>
-                  </p>
-                </section>
-
-                <Separator />
-
-                {/* query specific rules */}
-                <section className="space-y-4">
-                  <SectionTitle hint="For one search or a group of searches: its own precision, pins and filters.">
-                    Query specific rules
-                  </SectionTitle>
-                  <ul className="divide-y divide-border rounded-lg border border-border">
-                    {STRATEGIES.map((s) => (
-                      <li key={s.name} className="flex items-center gap-3 px-4 py-3">
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-foreground">{s.name}</p>
-                          <p className="text-xs text-muted-foreground">{s.meta}</p>
-                        </div>
-                        <Button variant="ghost" size="sm">Open</Button>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="flex flex-wrap gap-2">
-                    <Button size="sm" className="gap-1.5">
-                      <Plus aria-hidden />
-                      Create a custom strategy
-                    </Button>
-                    <Button variant="outline" size="sm">Synonyms</Button>
-                    <Button variant="outline" size="sm">Redirections</Button>
-                  </div>
-                </section>
-
-                <Note tone="info">
-                  <div className="flex gap-2.5">
-                    <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-                    <p>
-                      <strong>Handled by the engine now.</strong> The order of ranking rules (words, typo,
-                      proximity, attribute, exactness) and the typo tables are no longer settings. They are one
-                      ranking formula, tuned and tested per language.
+                    <p key={boost} className="text-xs leading-4 text-muted-foreground animate-fade-in">
+                      {BOOST_EFFECT[boost]}
                     </p>
+                    <a
+                      href="#"
+                      onClick={(e) => e.preventDefault()}
+                      className="flex items-center justify-between rounded-xl bg-muted px-3 py-2 text-xs text-foreground transition-colors hover:bg-muted/70"
+                    >
+                      <span>Choose what “popular” means</span>
+                      <span className="flex items-center gap-1 font-semibold">
+                        Algo Lab
+                        <ExternalLink className="size-3" aria-hidden />
+                      </span>
+                    </a>
                   </div>
-                </Note>
-              </div>
+                </SettingCard>
+
+                {/* ---------- per-search rules */}
+                <SettingCard
+                  value="rules"
+                  icon={<Flag className="size-4" aria-hidden />}
+                  title="Searches with their own rules"
+                  summary={`${STRATEGIES.length} rules`}
+                >
+                  <div className="space-y-2">
+                    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-background">
+                      {STRATEGIES.map((s) => (
+                        <li key={s.name}>
+                          <button type="button" className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted">
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium text-foreground">{s.name}</span>
+                              <span className="block truncate text-xs text-muted-foreground">{s.meta}</span>
+                            </span>
+                            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                          </button>
+                        </li>
+                      ))}
+                      <li>
+                        <button type="button" className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold text-foreground transition-colors hover:bg-muted">
+                          <Plus className="size-4" aria-hidden />
+                          Add rules for a search
+                        </button>
+                      </li>
+                    </ul>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setSettingsTab("syn")}
+                        className="flex items-center gap-2 rounded-xl bg-muted px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted/70"
+                      >
+                        <Equal className="size-3.5" aria-hidden />
+                        Synonyms
+                      </button>
+                      <button
+                        type="button"
+                        title="Send a search straight to a page, like “sale” to your sale page"
+                        className="flex items-center gap-2 rounded-xl bg-muted px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted/70"
+                      >
+                        <CornerUpRight className="size-3.5" aria-hidden />
+                        Redirects
+                      </button>
+                    </div>
+                  </div>
+                </SettingCard>
+              </Accordion>
+
+              <p className="mt-4 flex items-start gap-2 px-1 text-xs leading-4 text-muted-foreground">
+                <Lightbulb className="mt-px size-3.5 shrink-0" aria-hidden />
+                Spelling mistakes, word order and languages are handled for you.
+              </p>
             </TabsContent>
 
-            <TabsContent value="syn" className="mt-0 min-h-0 flex-1 overflow-y-auto px-6 py-6">
-              <div className="space-y-5">
-                <div className="flex items-start justify-between gap-4">
-                  <p className="text-sm text-muted-foreground">
-                    “tshirt = tee-shirt”: a search for one also finds the other.
-                  </p>
-                  <div className="flex shrink-0 gap-2">
-                    <Button variant="outline" size="sm">Import</Button>
-                    <Button size="sm" className="gap-1.5" onClick={() => setSynForm(true)}>
+            <TabsContent value="syn" className="mt-0 min-h-0 flex-1 overflow-y-auto px-3 pb-4 pt-3">
+              <div className="space-y-3">
+                <p className="px-1 text-xs leading-4 text-muted-foreground">
+                  Shoppers don’t always use your words. Link words that mean the same, so nobody leaves empty-handed.
+                </p>
+
+                {synForm ? (
+                  <div className="space-y-3 rounded-2xl border border-border bg-background p-3 animate-fade-in-up">
+                    <div className="space-y-1">
+                      <Label htmlFor="syn-a" className="text-xs text-muted-foreground">When shoppers type</Label>
+                      <Input id="syn-a" value={synA} onChange={(e) => setSynA(e.target.value)} placeholder="shades" className="h-9" autoFocus />
+                    </div>
+                    <div className="flex items-center gap-2 text-muted-foreground" aria-hidden>
+                      <span className="h-px flex-1 bg-border" />
+                      {synMutual ? <Equal className="size-3.5" /> : <ArrowDown className="size-3.5" />}
+                      <span className="h-px flex-1 bg-border" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="syn-b" className="text-xs text-muted-foreground">Also show results for</Label>
+                      <Input id="syn-b" value={synB} onChange={(e) => setSynB(e.target.value)} placeholder="sun glasses" className="h-9" />
+                    </div>
+                    <Label className="flex cursor-pointer items-center justify-between rounded-xl bg-muted px-3 py-2 text-xs font-medium">
+                      Works both ways
+                      <Switch checked={synMutual} onCheckedChange={setSynMutual} className="scale-75" />
+                    </Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button variant="secondary" size="sm" onClick={() => setSynForm(false)}>Cancel</Button>
+                      <Button size="sm" disabled={!synA.trim() || !synB.trim()} onClick={addSynonym}>Add</Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-[1fr_auto] gap-2">
+                    <Button size="sm" className="gap-1.5 rounded-full" onClick={() => setSynForm(true)}>
                       <Plus aria-hidden />
                       Add synonym
                     </Button>
-                  </div>
-                </div>
-
-                {synForm && (
-                  <div className="space-y-4 rounded-lg border border-border p-4">
-                    <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-3">
-                      <div className="space-y-1.5">
-                        <Label htmlFor="syn-a">Keyword</Label>
-                        <Input id="syn-a" value={synA} onChange={(e) => setSynA(e.target.value)} placeholder="shades" />
-                      </div>
-                      <span className="pb-2 text-muted-foreground">→</span>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="syn-b">Synonyms</Label>
-                        <Input id="syn-b" value={synB} onChange={(e) => setSynB(e.target.value)} placeholder="sun glasses" />
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <Label className="flex cursor-pointer items-center gap-2 font-normal">
-                        <Checkbox checked={synMutual} onCheckedChange={(c) => setSynMutual(c === true)} />
-                        Mutual
-                      </Label>
-                      <div className="flex gap-2">
-                        <Button variant="ghost" size="sm" onClick={() => setSynForm(false)}>Cancel</Button>
-                        <Button size="sm" disabled={!synA.trim() || !synB.trim()} onClick={addSynonym}>Save rule</Button>
-                      </div>
-                    </div>
+                    <Button variant="outline" size="sm" className="rounded-full">Import</Button>
                   </div>
                 )}
 
-                <div className="overflow-hidden rounded-lg border border-border">
-                  <table className="w-full text-sm">
-                    <thead className="bg-muted text-left text-xs text-muted-foreground">
-                      <tr>
-                        <th className="px-4 py-2.5 font-medium">Type</th>
-                        <th className="px-4 py-2.5 font-medium">Keyword</th>
-                        <th className="px-4 py-2.5 font-medium">Synonyms</th>
-                        <th className="w-10" />
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {synonyms.map((s, i) => (
-                        <tr key={`${s.a}-${i}`}>
-                          <td className="px-4 py-3 text-muted-foreground">{s.type === "mutual" ? "Mutual" : "One-way"}</td>
-                          <td className="px-4 py-3 font-medium text-foreground">{s.a}</td>
-                          <td className="px-4 py-3 text-foreground">{s.b}</td>
-                          <td className="pr-2">
-                            <Button variant="ghost" size="icon" className="size-7" aria-label={`Delete ${s.a}`} onClick={() => setSynonyms((ss) => ss.filter((_, j) => j !== i))}>
-                              <Trash2 aria-hidden />
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {synonyms.length} {synonyms.length === 1 ? "rule" : "rules"}
+                {synonyms.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-xs text-muted-foreground">
+                    No synonyms yet. Add one when shoppers use words your catalog doesn’t.
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-background">
+                    {synonyms.map((s, i) => (
+                      <li key={`${s.a}-${i}`} className="group flex items-center gap-2 py-2.5 pl-3 pr-1.5">
+                        <span className="min-w-0 truncate text-sm font-medium text-foreground">{s.a}</span>
+                        <span
+                          className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
+                          title={s.type === "mutual" ? "Works both ways" : "One way"}
+                        >
+                          {s.type === "mutual" ? <Equal className="size-3" aria-label="both ways" /> : <ArrowRight className="size-3" aria-label="one way" />}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-sm text-foreground">{s.b}</span>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-7 opacity-60 transition-opacity group-hover:opacity-100"
+                          aria-label={`Delete ${s.a}`}
+                          onClick={() => setSynonyms((ss) => ss.filter((_, j) => j !== i))}
+                        >
+                          <Trash2 aria-hidden />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="flex items-center gap-3 px-1 text-[11px] text-muted-foreground">
+                  <span className="flex items-center gap-1"><ArrowRight className="size-3" aria-hidden /> one way</span>
+                  <span className="flex items-center gap-1"><Equal className="size-3" aria-hidden /> both ways</span>
+                  <span className="ml-auto">Try them in the preview</span>
                 </p>
               </div>
             </TabsContent>
@@ -670,20 +770,16 @@ export default function SearchConfigurationPage() {
 
         {/* ---------------------------------------------------- preview */}
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-6 py-4">
-            <div className="flex items-center gap-3">
-              <h2 className="text-base font-semibold text-foreground">Your search results</h2>
-              {dirty && <Badge variant="outline">Showing your unsaved changes</Badge>}
-            </div>
-            <div className="flex items-center gap-5">
-              <Label className="flex cursor-pointer items-center gap-2 text-sm font-normal">
-                <Switch checked={showHidden} onCheckedChange={setShowHidden} />
-                Show products below threshold ({hidden.length})
-              </Label>
-              <Label className="flex cursor-pointer items-center gap-2 text-sm font-normal">
-                <Switch checked={details} onCheckedChange={setDetails} />
-                Scoring details
-              </Label>
+          <div className="space-y-3 border-b border-border px-5 py-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <h2 className="truncate text-base font-semibold text-foreground">Your search results</h2>
+                {dirty && (
+                  <Badge tone="amber" size="sm" className="shrink-0">
+                    Draft
+                  </Badge>
+                )}
+              </div>
               <Segmented<"grid" | "list">
                 label="Layout"
                 value={view}
@@ -694,11 +790,21 @@ export default function SearchConfigurationPage() {
                 ]}
               />
             </div>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <Label className="flex cursor-pointer items-center gap-2 text-sm font-normal">
+                <Switch checked={showHidden} onCheckedChange={setShowHidden} />
+                Below threshold ({hidden.length})
+              </Label>
+              <Label className="flex cursor-pointer items-center gap-2 text-sm font-normal">
+                <Switch checked={details} onCheckedChange={setDetails} />
+                Scoring details
+              </Label>
+            </div>
           </div>
 
-          <div className="space-y-4 border-b border-border px-6 py-5">
-            <div className="flex items-center gap-3">
-              <div className="relative max-w-md flex-1">
+          <div className="space-y-3 border-b border-border px-5 py-4">
+            <div className="flex items-center gap-2">
+              <div className="relative min-w-0 max-w-md flex-1">
                 <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                 <Input
                   value={query}
@@ -720,7 +826,7 @@ export default function SearchConfigurationPage() {
               </div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline" className="gap-1.5">
+                  <Button variant="outline" className="shrink-0 gap-1.5">
                     Top searches
                     <ChevronDown aria-hidden />
                   </Button>
@@ -768,7 +874,7 @@ export default function SearchConfigurationPage() {
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
             {!norm(query) ? (
               <div className="flex h-full flex-col items-center justify-center gap-1 py-20 text-center">
                 <p className="text-base font-semibold text-foreground">Results show here</p>
@@ -793,14 +899,29 @@ export default function SearchConfigurationPage() {
                   </div>
                 </div>
 
-                <ResultList items={visible} view={view} details={details} thr={thr} />
+                {visible.length === 0 ? (
+                  <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed border-border px-6 py-14 text-center">
+                    <div className="space-y-1">
+                      <p className="text-base font-semibold text-foreground">No results for “{query}”</p>
+                      <p className="text-sm text-muted-foreground">
+                        Shoppers see an empty page. Wingz can check the settings that empty a search.
+                      </p>
+                    </div>
+                    <Button variant="outline" className="gap-2" onClick={() => askWingz(`Why does “${norm(query)}” return nothing?`)}>
+                      <NavWingzIcon className="size-4" aria-hidden />
+                      Ask Wingz why
+                    </Button>
+                  </div>
+                ) : (
+                  <ResultList items={visible} view={view} details={details} thr={thr} />
+                )}
 
                 {showHidden && hidden.length > 0 && (
                   <div className="space-y-4 border-t border-dashed border-border pt-6">
                     <div>
                       <p className="text-sm font-semibold text-foreground">Below the threshold ({hidden.length})</p>
                       <p className="text-sm text-muted-foreground">
-                        Shoppers don’t see these. Move the slider toward Discovery to bring them back.
+                        Shoppers don’t see these. Slide toward Broad to bring them back.
                       </p>
                     </div>
                     <ResultList items={hidden} view={view} details={details} thr={thr} dimmed />
@@ -810,8 +931,198 @@ export default function SearchConfigurationPage() {
             )}
           </div>
         </main>
+
+        {/* ---------------------------------------------------- assistant */}
+        {/* Stays mounted so the conversation survives closing; width + fade + slide on open/close. */}
+        <div
+          data-open={aiOpen}
+          inert={!aiOpen}
+          aria-hidden={!aiOpen}
+          className={cn(
+            "group/ai flex shrink-0 justify-end overflow-hidden transition-[width,margin,opacity] duration-500 ease-in-out motion-reduce:transition-none",
+            aiOpen ? "w-[clamp(320px,24vw,384px)] opacity-100" : "-ml-5 w-0 opacity-0",
+          )}
+        >
+          <SearchAssistantPanel api={assistantApi} ask={ask} onClose={() => setAiOpen(false)} />
+        </div>
       </div>
     </div>
+  );
+}
+
+/** A collapsible settings group, styled like a compact app settings card. */
+function SettingCard({
+  value,
+  icon,
+  title,
+  summary,
+  badge,
+  highlight,
+  children,
+}: {
+  value: string;
+  icon: React.ReactNode;
+  title: string;
+  summary: string;
+  badge?: React.ReactNode;
+  highlight?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <AccordionItem
+      value={value}
+      className={cn(
+        "overflow-hidden rounded-2xl border border-border bg-background transition-shadow duration-500",
+        highlight && "ring-2 ring-foreground/20",
+      )}
+    >
+      <AccordionTrigger className="gap-3 px-3 py-3 hover:no-underline [&[data-state=open]_.summary]:hidden">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">{icon}</span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <span className="truncate text-sm font-semibold text-foreground">{title}</span>
+            {badge}
+          </span>
+          <span className="summary block truncate text-xs font-normal text-muted-foreground">{summary}</span>
+        </span>
+      </AccordionTrigger>
+      <AccordionContent className="px-3 pb-3 pt-1">{children}</AccordionContent>
+    </AccordionItem>
+  );
+}
+
+const IMPORTANCE_BARS: Record<Exclude<Importance, "custom">, number> = { high: 3, medium: 2, low: 1 };
+
+/** Importance as signal bars; tap to choose High, Medium, Low or a custom 0–10 value. */
+function ImportancePicker({ field, onChange }: { field: Field; onChange: (p: Partial<Field>) => void }) {
+  const bars =
+    field.importance === "custom" ? Math.max(0, Math.round((field.weight / 10) * 3)) : IMPORTANCE_BARS[field.importance];
+  const label = field.importance === "custom" ? `Custom ${field.weight}` : field.importance[0].toUpperCase() + field.importance.slice(1);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`${ATTR_LABEL[field.key]} importance: ${label}`}
+          className="flex h-7 w-[84px] items-center gap-1.5 rounded-full bg-muted px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/70"
+        >
+          <span className="flex h-3 items-end gap-px" aria-hidden>
+            {[1, 2, 3].map((n) => (
+              <span key={n} className={cn("w-[3px] rounded-[1px]", n <= bars ? "bg-foreground" : "bg-border")} style={{ height: `${n * 3 + 3}px` }} />
+            ))}
+          </span>
+          <span className="truncate">{label}</span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        {(["high", "medium", "low"] as const).map((v) => (
+          <DropdownMenuItem key={v} onSelect={() => onChange({ importance: v })} className="justify-between">
+            <span className="capitalize">{v}</span>
+            {field.importance === v && <Check aria-hidden />}
+          </DropdownMenuItem>
+        ))}
+        <div className="flex items-center justify-between gap-2 px-2 py-1.5 text-sm">
+          <span>Custom</span>
+          <Input
+            type="number"
+            min={0}
+            max={10}
+            step={0.5}
+            value={field.weight}
+            onKeyDown={(e) => e.stopPropagation()}
+            onChange={(e) =>
+              onChange({ importance: "custom", weight: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })
+            }
+            className="h-7 w-16"
+            title="Your own importance, from 0 (ignore) to 10 (matters most)"
+            aria-label={`${ATTR_LABEL[field.key]} custom importance, 0 to 10`}
+          />
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The slider position, shown as what shoppers get: how results are judged and how many they see. */
+function BalanceVisual({ level, query, count }: { level: number; query: string; count: number }) {
+  const b = BALANCE[level];
+  const exact = 100 - b.sem;
+  const amount = BALANCE.length - level; // 5 = lots of results, 1 = few
+  return (
+    <div className="space-y-4 rounded-xl bg-muted px-4 py-4">
+      <p key={level} className="text-sm leading-5 text-foreground animate-fade-in">
+        {b.detail}
+      </p>
+
+      {/* what counts when matching */}
+      <div className="space-y-2">
+        <p className="text-xs font-medium text-muted-foreground">What a match is based on</p>
+        <div
+          className="flex h-2.5 overflow-hidden rounded-full bg-background"
+          role="img"
+          aria-label={`${exact}% exact words, ${b.sem}% similar meaning`}
+        >
+          <span className="h-full bg-foreground transition-[width] duration-500 ease-in-out" style={{ width: `${exact}%` }} />
+          <span className="h-full bg-muted-foreground/40 transition-[width] duration-500 ease-in-out" style={{ width: `${b.sem}%` }} />
+        </div>
+        <div className="flex justify-between gap-2 whitespace-nowrap text-xs">
+          <span className="flex items-center gap-1.5 text-foreground">
+            <span className="size-2 rounded-full bg-foreground" aria-hidden />
+            Exact words <span className="tabular-nums text-muted-foreground">{exact}%</span>
+          </span>
+          <span className="flex items-center gap-1.5 text-foreground">
+            <span className="size-2 rounded-full bg-muted-foreground/40" aria-hidden />
+            Similar meaning <span className="tabular-nums text-muted-foreground">{b.sem}%</span>
+          </span>
+        </div>
+      </div>
+
+      {/* how many results shoppers see */}
+      <div className="flex items-end justify-between gap-4">
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-muted-foreground">Results shoppers see</p>
+          <div
+            className="flex h-6 items-end gap-1"
+            role="img"
+            aria-label={`${amount} of 5: ${amount >= 4 ? "many" : amount === 3 ? "some" : "few"} results`}
+            title={`Products need a match score of ${b.thr.toFixed(2)} or more to show`}
+          >
+            {[1, 2, 3, 4, 5].map((n) => (
+              <span
+                key={n}
+                className={cn(
+                  "w-2.5 rounded-sm transition-colors duration-500",
+                  n <= amount ? "bg-foreground" : "bg-background",
+                )}
+                style={{ height: `${8 + n * 3.2}px` }}
+              />
+            ))}
+            <span className="ml-1.5 text-xs font-medium text-foreground">
+              {amount >= 4 ? "Many" : amount === 3 ? "Some" : "Few"}
+            </span>
+          </div>
+        </div>
+        {query && (
+          <p className="text-right text-xs leading-4 text-muted-foreground">
+            “{query}” shows
+            <br />
+            <span key={count} className="text-base font-semibold tabular-nums text-foreground animate-fade-in">
+              {count}
+            </span>{" "}
+            {count === 1 ? "product" : "products"}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SetByWingz() {
+  return (
+    <span className="flex items-center gap-1.5 rounded-full bg-background px-2 py-0.5 text-xs font-medium text-foreground shadow-sm animate-fade-in">
+      <NavWingzIcon className="size-3" aria-hidden />
+      Set by Wingz
+    </span>
   );
 }
 
@@ -884,15 +1195,26 @@ function ScoreDetails({ s, thr }: { s: Scored; thr: number }) {
   );
 }
 
-function ProductThumb({ size }: { size: "lg" | "sm" }) {
+function ProductThumb({ size, product }: { size: "lg" | "sm"; product: (typeof PRODUCTS)[number] }) {
+  const [failed, setFailed] = useState(false);
   return (
     <div
       className={cn(
-        "flex shrink-0 items-center justify-center bg-muted text-muted-foreground",
+        "flex shrink-0 items-center justify-center overflow-hidden bg-muted text-muted-foreground",
         size === "lg" ? "aspect-square w-full rounded-lg" : "size-12 rounded-md",
       )}
     >
-      <ImageIcon className={size === "lg" ? "size-8" : "size-5"} aria-hidden />
+      {failed ? (
+        <ImageIcon className={size === "lg" ? "size-8" : "size-5"} aria-hidden />
+      ) : (
+        <img
+          src={`/commerce/products/${product.img}.webp`}
+          alt={product.name}
+          loading="lazy"
+          onError={() => setFailed(true)}
+          className="size-full object-contain mix-blend-multiply"
+        />
+      )}
     </div>
   );
 }
@@ -921,7 +1243,7 @@ function ResultList({
           return (
             <li key={s.i} className="flex items-start gap-4 py-4">
               <span className="w-6 pt-3 text-sm font-semibold tabular-nums text-muted-foreground">{dimmed ? "–" : n + 1}</span>
-              <ProductThumb size="sm" />
+              <ProductThumb size="sm" product={p} />
               <div className="min-w-0 flex-1 pt-1">
                 <p className="truncate text-sm font-semibold text-foreground">{p.name}</p>
                 <p className="text-sm text-muted-foreground">{p.price}</p>
@@ -955,7 +1277,7 @@ function ResultList({
         return (
           <div key={s.i} className="space-y-3 rounded-xl border border-border p-3">
             <div className="relative">
-              <ProductThumb size="lg" />
+              <ProductThumb size="lg" product={p} />
               {!dimmed && (
                 <span className="absolute left-2 top-2 rounded-md bg-background px-1.5 py-0.5 text-xs font-semibold tabular-nums text-foreground shadow-sm">
                   #{n + 1}

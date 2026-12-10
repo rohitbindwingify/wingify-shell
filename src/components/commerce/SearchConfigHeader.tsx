@@ -2,7 +2,7 @@
  * Header controls for Commerce → Search → Configuration, rendered into the main
  * TopBar through <TopBarActions>:
  *   tools (Ask AI · Version history) · | · configuration switcher (name + status) ·
- *   [Save] · Save and deploy / Promote (primary, rightmost)
+ *   [Save] · Deploy / Promote (primary, rightmost)
  * Dummy data only.
  */
 
@@ -13,6 +13,8 @@ import {
   Copy,
   History,
   Plus,
+  Rocket,
+  Save,
   Trash2,
   Undo2,
 } from "@/components/icons/protoLucide";
@@ -37,7 +39,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { useWingzStore } from "@/store/wingz";
 
 type Version = {
   n: number;
@@ -104,17 +105,23 @@ const ME = "you";
 export default function SearchConfigHeader({
   dirty,
   onSave,
+  aiOpen,
+  onToggleAI,
 }: {
   dirty: boolean;
   /** Commit the current settings as the saved state. */
   onSave: () => void;
+  /** The page's own assistant panel, docked on the right. */
+  aiOpen: boolean;
+  onToggleAI: () => void;
 }) {
   const [configs, setConfigs] = useState<Config[]>(INITIAL_CONFIGS);
   const [selId, setSelId] = useState("prod");
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirm, setConfirm] = useState<"deploy" | "promote" | null>(null);
-  const openWingz = useWingzStore((s) => s.openWingz);
+  /** Saved on production but not deployed to shoppers yet. */
+  const [undeployed, setUndeployed] = useState(false);
 
   const sel = configs.find((c) => c.id === selId) ?? configs[0];
   const drafts = configs.filter((c) => !c.live);
@@ -129,10 +136,13 @@ export default function SearchConfigHeader({
   const save = () => {
     onSave();
     addVersion(sel.id, { title: "Saved version", kind: "saved", at: NOW, by: ME }, { savedAt: NOW });
+    if (sel.live) setUndeployed(true);
   };
+  const canDeploy = dirty || undeployed;
   const deploy = () => {
     onSave();
-    addVersion("prod", { title: "Saved and deployed", kind: "saved", at: NOW, by: ME }, { savedAt: NOW });
+    addVersion("prod", { title: dirty ? "Saved and deployed" : "Deployed", kind: "saved", at: NOW, by: ME }, { savedAt: NOW });
+    setUndeployed(false);
     setConfirm(null);
   };
   const promote = () => {
@@ -165,7 +175,9 @@ export default function SearchConfigHeader({
   // status badge + note
   const status = dirty
     ? { label: "Unsaved changes", tone: "amber" as const, note: sel.live ? "Shoppers still get the live version" : `Last saved ${sel.savedAt}` }
-    : sel.live
+    : sel.live && undeployed
+      ? { label: "Saved, not deployed", tone: "amber" as const, note: "Deploy to show shoppers your changes" }
+      : sel.live
       ? { label: "Live", tone: "green" as const, note: `Deployed ${sel.savedAt}` }
       : { label: "Draft", tone: "neutral" as const, note: `Saved ${sel.savedAt} · not live` };
 
@@ -177,10 +189,11 @@ export default function SearchConfigHeader({
         <Button
           variant="outline"
           size="icon"
-          className="size-8 text-foreground"
+          className={cn("size-8 text-foreground", aiOpen && "bg-muted")}
           aria-label="Ask AI"
-          title="Ask AI"
-          onClick={() => openWingz({ kind: "general" })}
+          aria-pressed={aiOpen}
+          title={aiOpen ? "Hide Wingz" : "Ask AI"}
+          onClick={onToggleAI}
         >
           <NavWingzIcon className="size-4" aria-hidden />
         </Button>
@@ -292,15 +305,24 @@ export default function SearchConfigHeader({
           </PopoverContent>
         </Popover>
         {sel.live ? (
-          <Button size="sm" onClick={() => setConfirm("deploy")}>
-            Save and deploy
-          </Button>
-        ) : (
           <>
-            <Button variant="secondary" size="sm" disabled={!dirty} onClick={save}>
+            <Button variant="outline" size="sm" className="gap-1.5" disabled={!dirty} onClick={save}>
+              <Save aria-hidden />
               Save
             </Button>
-            <Button size="sm" onClick={() => setConfirm("promote")}>
+            <Button size="sm" className="gap-1.5" disabled={!canDeploy} onClick={() => setConfirm("deploy")}>
+              <Rocket aria-hidden />
+              Deploy
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="outline" size="sm" className="gap-1.5" disabled={!dirty} onClick={save}>
+              <Save aria-hidden />
+              Save
+            </Button>
+            <Button size="sm" className="gap-1.5" onClick={() => setConfirm("promote")}>
+              <Rocket aria-hidden />
               Promote to production
             </Button>
           </>
@@ -315,15 +337,15 @@ export default function SearchConfigHeader({
             <DialogDescription>
               {confirm === "promote"
                 ? `“${sel.name}” replaces what shoppers get now.`
-                : dirty
+                : canDeploy
                   ? "Your changes go live for every search."
                   : "No changes since the last deploy. Edit the settings first, then deploy."}{" "}
-              {(confirm === "promote" || dirty) && "The current version stays in the version history."}
+              {(confirm === "promote" || canDeploy) && "The current version stays in the version history."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
             {[
-              ["From", confirm === "promote" ? sel.name : "Unsaved changes"],
+              ["From", confirm === "promote" ? sel.name : dirty ? "Unsaved changes" : "Saved version"],
               ["Replaces", `Production · V${configs[0].versions[0]?.n ?? 0}`],
               ["Shoppers get it", "Right away"],
             ].map(([k, v]) => (
@@ -337,7 +359,8 @@ export default function SearchConfigHeader({
             <Button variant="outline" onClick={() => setConfirm(null)}>
               Cancel
             </Button>
-            <Button disabled={confirm === "deploy" && !dirty} onClick={confirm === "promote" ? promote : deploy}>
+            <Button className="gap-1.5" disabled={confirm === "deploy" && !canDeploy} onClick={confirm === "promote" ? promote : deploy}>
+              <Rocket aria-hidden />
               {confirm === "promote" ? "Promote to production" : "Deploy"}
             </Button>
           </DialogFooter>
