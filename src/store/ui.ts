@@ -90,6 +90,8 @@ export const useUIStore = create<UIState>()(
         return {
           ...current,
           ...p,
+          // Every load starts with the nav collapsed; docking lasts for the session only.
+          isDocked: false,
           commercePinnedPaths: clampPinned(
             Array.isArray(p.commercePinnedPaths)
               ? p.commercePinnedPaths
