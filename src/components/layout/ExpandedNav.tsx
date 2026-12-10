@@ -304,9 +304,15 @@ export default function ExpandedNav({
 } = {}) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const isDocked = useUIStore((s) => s.isDocked);
-  const toggleDock = useUIStore((s) => s.toggleDock);
-  const setDocked = useUIStore((s) => s.setDocked);
+  // Wingify suite and standalone Commerce each remember their own dock state.
+  const dockProduct = productForPath(pathname) === "commerce" ? "commerce" : "wingify";
+  const isDocked = useUIStore((s) =>
+    dockProduct === "commerce" ? s.commerceIsDocked : s.isDocked
+  );
+  const toggleDockFor = useUIStore((s) => s.toggleDock);
+  const setDockedFor = useUIStore((s) => s.setDocked);
+  const toggleDock = () => toggleDockFor(dockProduct);
+  const setDocked = (docked: boolean) => setDockedFor(docked, dockProduct);
   // Product shell (Wingify suite or standalone Commerce) owns the rail items and pins.
   const pinnedPaths = usePinnedPathsFor(pathname);
   const pin = useUIStore((s) => s.pin);
