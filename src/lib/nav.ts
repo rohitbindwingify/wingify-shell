@@ -1,7 +1,8 @@
 /* Change summary: Settings/Configuration drill-ins highlight the rail gear; profile details highlight the avatar.
  * Page tabs: added leafOwnsPath (row stays highlighted on its tab pages) and findTabbedLeaf (used by
  * PageTabs); breadcrumb siblings list nav rows only. Reuses the existing flattenNavLeaves helper.
- * Suites: suiteProducts / activeProductIndex drive the product switcher (SuiteProductSwitcher). */
+ * Suites: suiteProducts / activeProductIndex drive the product switcher (SuiteProductSwitcher).
+ * findItemByPath searches the active product's nav (Commerce under /commerce-app, else the suite). */
 import type { LucideIcon } from "lucide-react";
 import {
   NAV,
@@ -13,6 +14,8 @@ import {
   firstModePath,
   flattenNavLeaves,
   leafLandPath,
+  navForProduct,
+  productForPath,
   type NavItem,
   type NavLeaf,
   type NavSection,
@@ -50,7 +53,7 @@ export function findItemByPath(pathname: string): NavItem | undefined {
   // like `/web-experiment` wins over a shorter parent when both could apply.
   let best: NavItem | undefined;
   let bestLen = -1;
-  for (const item of NAV) {
+  for (const item of navForProduct(productForPath(pathname))) {
     const candidates = [item.path];
     if (item.sections) {
       for (const leaf of flattenNavLeaves(item.sections)) {

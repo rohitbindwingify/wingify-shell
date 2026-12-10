@@ -7,6 +7,8 @@ import {
   type RouteObject,
 } from "react-router-dom";
 import {
+  COMMERCE_BASE,
+  COMMERCE_NAV,
   NAV,
   PROFILE_MODES,
   firstModePath,
@@ -277,7 +279,13 @@ const leafElement = (leafPath: string) => {
   return <Page />;
 };
 
-for (const item of NAV) {
+// Standalone Commerce shell: same AppLayout chrome, its own nav (pages are placeholders for now).
+pageRoutes.push({
+  path: COMMERCE_BASE,
+  element: <Navigate to={firstChildPath(COMMERCE_NAV[0])} replace />,
+});
+
+for (const item of [...NAV, ...COMMERCE_NAV]) {
   // Profile flyout destinations live in DrillInShell via PROFILE_MODES — not AppLayout.
   if (item.path === "/profile") continue;
   // Wingz full-page chat uses WingzChatShell (edge-reveal nav) — not AppLayout.

@@ -18,11 +18,10 @@ import {
   useIsTrialOverWorkspace,
   useWorkspaceStore,
 } from "@/store/workspace";
-import WorkspaceSwitcher from "./WorkspaceSwitcher";
 import BreadcrumbNav from "./BreadcrumbNav";
 import ChromeExtensionBanner from "./ChromeExtensionBanner";
 import VerifyEmailNotice from "./VerifyEmailNotice";
-import WingifyLogoButton from "./WingifyLogoButton";
+import { ProductAccountSwitcher, ProductLogo } from "./ProductChrome";
 import { GET_STARTED_PATH } from "@/lib/getStartedGate";
 import { cn } from "@/lib/utils";
 
@@ -139,10 +138,10 @@ export default function TopBar({ showLogo = false }: { showLogo?: boolean }) {
       )}
     >
       <div className="flex min-w-0 items-center gap-1.5">
-        {showLogo ? <WingifyLogoButton /> : null}
+        {showLogo ? <ProductLogo /> : null}
         {!welcomeChrome && (
           <>
-            <WorkspaceSwitcher />
+            <ProductAccountSwitcher />
             <span className="text-sm text-muted-foreground" aria-hidden>
               /
             </span>

@@ -1,9 +1,9 @@
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { Eye } from "@/components/icons/protoLucide";
-import { visibleNav } from "../../config/navigation";
+import { productForPath, visibleNav } from "../../config/navigation";
 import { firstChildPath } from "../../lib/nav";
-import { useUIStore } from "../../store/ui";
+import { usePinnedPathsFor, useUIStore } from "../../store/ui";
 import { cn } from "../../lib/utils";
 
 // Docked-mode More panel: fills the docked panel column with every unpinned
@@ -11,9 +11,10 @@ import { cn } from "../../lib/utils";
 // followed by that item's sub-nav links. Undocked mode uses the rail's flyout.
 export default function MorePanel() {
   const navigate = useNavigate();
-  const pinnedPaths = useUIStore((s) => s.pinnedPaths);
+  const { pathname } = useLocation();
+  const pinnedPaths = usePinnedPathsFor(pathname);
   const pin = useUIStore((s) => s.pin);
-  const unpinned = visibleNav().filter(
+  const unpinned = visibleNav(productForPath(pathname)).filter(
     (i) => i.pinnable && !pinnedPaths.includes(i.path)
   );
 

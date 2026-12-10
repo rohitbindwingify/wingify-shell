@@ -25,7 +25,7 @@ import {
   type NavSection,
 } from "../../config/navigation";
 import SuiteProductSwitcher from "./SuiteProductSwitcher";
-import { canUnpinPath, useUIStore } from "../../store/ui";
+import { canUnpinPath, usePinnedPathsFor, useUIStore } from "../../store/ui";
 import { GET_STARTED_PATH } from "@/lib/getStartedGate";
 import {
   useGetStartedNavLockTooltip,
@@ -389,7 +389,7 @@ export default function SubNavPanel({
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const unpin = useUIStore((s) => s.unpin);
-  const pinnedPaths = useUIStore((s) => s.pinnedPaths);
+  const pinnedPaths = usePinnedPathsFor(item.path);
   const canUnpin = (path: string) => canUnpinPath(pinnedPaths, path);
   const navLocked = useIsGetStartedLocked();
   const lockTooltip = useGetStartedNavLockTooltip();
