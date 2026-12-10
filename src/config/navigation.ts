@@ -126,6 +126,14 @@ import {
 // @undo — User feedback product icon, used only by the product-switcher version:
 // import { ShellUserSoundIcon } from "@/components/icons/shell/UserSoundIcons";
 import { UPGRADE_ADDONS_PATH, UPGRADE_SECTIONS } from "./upgradeNav";
+import {
+  COMMERCE_BASE,
+  COMMERCE_DEFAULT_PINNED_PATHS,
+  COMMERCE_NAV,
+  COMMERCE_PINNABLE_PATHS,
+} from "./products/commerce";
+
+export { COMMERCE_BASE, COMMERCE_NAV } from "./products/commerce";
 
 /** Page-orientation helpers shown after the last breadcrumb (replaces title-adjacent chrome). */
 export type PageGuide = {
@@ -193,6 +201,8 @@ export type NavItem = {
   hideCreate?: boolean;
   sections?: NavSection[];
   pageGuide?: PageGuide;
+  /** Starts a new divider-separated block inside its rail group (e.g. Commerce Browse). */
+  dividerBefore?: boolean;
   /**
    * Suite of products (each a leaf with `items`): the hover flyout shows products on the left
    * and the hovered product's pages on the right, so any page is one click away.
@@ -1246,6 +1256,14 @@ export const PRODUCT_SWITCHER_PATHS = [
   "/plan",
 ] as const;
 
+/**
+ * Breadcrumb product-switcher list for the product that owns `path`: Commerce lists its own
+ * main-nav items (rail order); the suite keeps PRODUCT_SWITCHER_PATHS.
+ */
+export function productSwitcherItemsFor(path: string): NavItem[] {
+  return productForPath(path) === "commerce" ? COMMERCE_NAV : productSwitcherItems();
+}
+
 export function productSwitcherItems(): NavItem[] {
   return PRODUCT_SWITCHER_PATHS.map(
     (path) => NAV.find((item) => item.path === path)
@@ -1255,9 +1273,36 @@ export function productSwitcherItems(): NavItem[] {
 /** Theme-QA campaign flow — hidden from the rail; open via design controller. */
 export const WEB_EXPERIMENT_OLD_PATH = "/web-experiment-old";
 
+/** Which product shell a path belongs to. Commerce lives under COMMERCE_BASE; everything else is the Wingify suite. */
+export type ProductId = "wingify" | "commerce";
+
+export function productForPath(pathname: string): ProductId {
+  return pathname === COMMERCE_BASE || pathname.startsWith(`${COMMERCE_BASE}/`)
+    ? "commerce"
+    : "wingify";
+}
+
+/** Shared bottom utility bar (Activity, Help, Avatar) for products that bring their own Settings row. */
+const SHARED_UTILITY_ITEMS = NAV.filter(
+  (item) => item.group === 3 && item.path !== "/settings"
+);
+
+/** Main-nav items for a product's rail (Commerce reuses the shared utility bar). */
+export function navForProduct(product: ProductId): NavItem[] {
+  return product === "commerce" ? [...COMMERCE_NAV, ...SHARED_UTILITY_ITEMS] : NAV;
+}
+
+export function pinnablePathsFor(product: ProductId): string[] {
+  return product === "commerce" ? COMMERCE_PINNABLE_PATHS : PINNABLE_PATHS;
+}
+
+export function defaultPinnedPathsFor(product: ProductId): string[] {
+  return product === "commerce" ? COMMERCE_DEFAULT_PINNED_PATHS : DEFAULT_PINNED_PATHS;
+}
+
 /** NAV without prototype-only items (e.g. Web experimentation Old) or hidden products. */
-export function visibleNav(): NavItem[] {
-  return NAV.filter(
+export function visibleNav(product: ProductId = "wingify"): NavItem[] {
+  return navForProduct(product).filter(
     (item) =>
       item.path !== WEB_EXPERIMENT_OLD_PATH &&
       !HIDDEN_NAV_PATHS.includes(item.path)
@@ -1329,8 +1374,9 @@ function pageGuideFor(label: string, path: string): PageGuide {
 /** Attach randomized page guides to every product switcher end page (skip hand-authored). */
 function attachMainFeaturePageGuides() {
   const productPaths = new Set<string>(PRODUCT_SWITCHER_PATHS);
-  for (const item of NAV) {
-    if (!productPaths.has(item.path)) continue;
+  // Commerce pages get the same guide cluster as suite product pages.
+  for (const item of [...NAV, ...COMMERCE_NAV]) {
+    if (!productPaths.has(item.path) && productForPath(item.path) !== "commerce") continue;
     if (!item.sections?.length) {
       if (!item.pageGuide) item.pageGuide = pageGuideFor(item.label, item.path);
       continue;

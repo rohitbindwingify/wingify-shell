@@ -13,8 +13,13 @@
  * Expanded nav: the Settings menu opens above the gear (not to the right over the other icons).
  * Docked sub-nav rows (pages, accordion parents, nested children) show the leaf's nav icon via
  * SubNavPanel's `LeafIcon` (reused, same as the flyout).
+ * Product shells: rail items, pins and logo come from the product that owns the path
+ * (standalone Commerce under /commerce-app, else the Wingify suite). The Commerce avatar opens
+ * CommerceProfileMenuPanel instead of the suite's ProfileMenuPanel. Group 2 items with
+ * `dividerBefore` start a new divider-separated block.
  */
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -34,6 +39,7 @@ import {
 } from "@/components/icons/protoLucide";
 import {
   leafLandPath,
+  productForPath,
   visibleNav,
   type NavItem,
   type NavSection,
@@ -52,15 +58,16 @@ import {
   useGetStartedNavLockTooltip,
   useIsGetStartedLocked,
 } from "@/store/getStartedOnboarding";
-import { canUnpinPath, useUIStore } from "../../store/ui";
+import { canUnpinPath, usePinnedPathsFor, useUIStore } from "../../store/ui";
 import { cn } from "../../lib/utils";
 import { IconVariantOverride } from "../icons/IconLibraryProvider";
 import SubNavPanel, { LeafIcon, toSentenceCase } from "./SubNavPanel";
 import ProfileMenuPanel from "./ProfileMenuPanel";
+import CommerceProfileMenuPanel from "./CommerceProfileMenuPanel";
 import OldNavFeedbackDialog from "./OldNavFeedbackDialog";
 import ActivityOverviewPopover from "./ActivityOverviewPopover";
 import HelpSupportPopover from "./HelpSupportPopover";
-import WingifyLogoButton from "./WingifyLogoButton";
+import { ProductLogo } from "./ProductChrome";
 import ProfileAvatar from "./ProfileAvatar";
 import { useProfileSubmenuStore } from "@/store/profileSubmenu";
 import { RailPinnableTooltip } from "./RailPinnableTooltip";
@@ -300,11 +307,12 @@ export default function ExpandedNav({
   const isDocked = useUIStore((s) => s.isDocked);
   const toggleDock = useUIStore((s) => s.toggleDock);
   const setDocked = useUIStore((s) => s.setDocked);
-  const pinnedPaths = useUIStore((s) => s.pinnedPaths);
+  // Product shell (Wingify suite or standalone Commerce) owns the rail items and pins.
+  const pinnedPaths = usePinnedPathsFor(pathname);
   const pin = useUIStore((s) => s.pin);
   const unpin = useUIStore((s) => s.unpin);
   const canUnpin = (path: string) => canUnpinPath(pinnedPaths, path);
-  const nav = visibleNav();
+  const nav = visibleNav(productForPath(pathname));
   const navLocked = useIsGetStartedLocked();
   const lockTooltip = useGetStartedNavLockTooltip();
   const profileSubmenuOpen = useProfileSubmenuStore((s) => s.openCount > 0);
@@ -554,6 +562,16 @@ export default function ExpandedNav({
   const group2 = welcomeChrome
     ? []
     : nav.filter((i) => i.group === 2 && isVisible(i));
+  // Divider-separated blocks inside group 2 (`dividerBefore`). Counted over the full nav so a
+  // divider still shows when the item that carries it is hidden in Other.
+  const group2Block = new Map<string, number>();
+  nav
+    .filter((i) => i.group === 2)
+    .reduce((block, i) => {
+      const next = i.dividerBefore ? block + 1 : block;
+      group2Block.set(i.path, next);
+      return next;
+    }, 0);
   const group3 = welcomeChrome
     ? nav.filter(
         (i) =>
@@ -1161,6 +1179,19 @@ export default function ExpandedNav({
     );
   };
 
+  /** Divider between blocks inside a group; the group column already carries the side inset. */
+  const blockDivider = (
+    <div className="my-2.5 shrink-0" aria-hidden="true">
+      <div
+        className="h-px bg-panel-border"
+        style={{
+          width: expanded ? "100%" : RAIL_ICON_SLOT,
+          transition: widthTransition,
+        }}
+      />
+    </div>
+  );
+
   const separator = (
     <div
       className="my-2.5 shrink-0 px-2"
@@ -1200,7 +1231,7 @@ export default function ExpandedNav({
             {/* h-[56px] matches the top bar. 8px inset keeps the icon slot
                 centered in the 56px rail in both states. */}
             <div className="flex h-[56px] shrink-0 items-center px-2">
-              <WingifyLogoButton showWordmark={expanded} />
+              <ProductLogo showWordmark={expanded} />
             </div>
 
             {!welcomeChrome && (
@@ -1219,7 +1250,16 @@ export default function ExpandedNav({
               )}
             >
               <div className="flex shrink-0 flex-col gap-0.5">
-                {!welcomeChrome && group2.map((i) => renderItem(i))}
+                {!welcomeChrome &&
+                  group2.map((i, index) => (
+                    <Fragment key={i.path}>
+                      {index > 0 &&
+                        group2Block.get(i.path) !==
+                          group2Block.get(group2[index - 1].path) &&
+                        blockDivider}
+                      {renderItem(i)}
+                    </Fragment>
+                  ))}
                 {!welcomeChrome && unpinned.length > 0 && (
                   <>
                     <div
@@ -1640,7 +1680,10 @@ export default function ExpandedNav({
             onMouseEnter={cancelClose}
             onMouseLeave={scheduleClose}
           >
-            {flyoutItem.path === "/profile" ? (
+            {flyoutItem.path === "/profile" &&
+            productForPath(pathname) === "commerce" ? (
+              <CommerceProfileMenuPanel onRequestClose={() => setFlyout(null)} />
+            ) : flyoutItem.path === "/profile" ? (
               <ProfileMenuPanel
                 item={flyoutItem}
                 onRequestClose={() => setFlyout(null)}
