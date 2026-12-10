@@ -1232,6 +1232,14 @@ export const PRODUCT_SWITCHER_PATHS = [
   "/plan",
 ] as const;
 
+/**
+ * Breadcrumb product-switcher list for the product that owns `path`: Commerce lists its own
+ * main-nav items (rail order); the suite keeps PRODUCT_SWITCHER_PATHS.
+ */
+export function productSwitcherItemsFor(path: string): NavItem[] {
+  return productForPath(path) === "commerce" ? COMMERCE_NAV : productSwitcherItems();
+}
+
 export function productSwitcherItems(): NavItem[] {
   return PRODUCT_SWITCHER_PATHS.map(
     (path) => NAV.find((item) => item.path === path)
@@ -1342,8 +1350,9 @@ function pageGuideFor(label: string, path: string): PageGuide {
 /** Attach randomized page guides to every product switcher end page (skip hand-authored). */
 function attachMainFeaturePageGuides() {
   const productPaths = new Set<string>(PRODUCT_SWITCHER_PATHS);
-  for (const item of NAV) {
-    if (!productPaths.has(item.path)) continue;
+  // Commerce pages get the same guide cluster as suite product pages.
+  for (const item of [...NAV, ...COMMERCE_NAV]) {
+    if (!productPaths.has(item.path) && productForPath(item.path) !== "commerce") continue;
     if (!item.sections?.length) {
       if (!item.pageGuide) item.pageGuide = pageGuideFor(item.label, item.path);
       continue;

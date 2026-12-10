@@ -2,9 +2,11 @@
 /* Change summary: ProductCrumb and LeafCrumb gain `iconOnly` (nav icon + hover label) for the
  * detail-header trail; new shared `CrumbIconTooltip` reuses the shadcn Tooltip. The section
  * switcher menu lists sibling pages with their nav icons. A leaf without an icon stays text.
- * Both also gain `withIcon` (icon before the name) for the list-page trail (BreadcrumbNav). */
+ * Both also gain `withIcon` (icon before the name) for the list-page trail (BreadcrumbNav).
+ * The product switcher lists the current product's items (Commerce main-nav items under /commerce-app);
+ * Commerce's list is split with dividers into the same blocks as its rail. */
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChevronDown } from "@/components/icons/protoLucide";
@@ -15,17 +17,16 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
-  productSwitcherItems,
+  productForPath,
+  productSwitcherItemsFor,
   type NavItem,
   type NavLeaf,
 } from "../../config/navigation";
 import { firstChildPath } from "../../lib/nav";
 import { cn } from "../../lib/utils";
 
-const PRODUCTS = productSwitcherItems();
-
 function isSwitcherProduct(item: NavItem): boolean {
-  return PRODUCTS.some((p) => p.path === item.path);
+  return productSwitcherItemsFor(item.path).some((p) => p.path === item.path);
 }
 
 /** Shared trigger chrome for every breadcrumb node (list, detail, overflow). */
@@ -157,12 +158,22 @@ export function ProductCrumb({
           sideOffset={4}
           className="z-50 min-w-[240px] rounded-md border border-border bg-popover p-1.5 text-sm text-popover-foreground shadow-lg"
         >
-          {PRODUCTS.map((product) => {
+          {productSwitcherItemsFor(item.path).map((product, index, products) => {
             const ProductIcon = product.icon;
             const to = firstChildPath(product);
             const active = product.path === item.path;
+            // Commerce mirrors its rail blocks: a rule between groups and before `dividerBefore` items.
+            const prev = products[index - 1];
+            const divider =
+              productForPath(item.path) === "commerce" &&
+              prev !== undefined &&
+              (prev.group !== product.group || product.dividerBefore);
             return (
-              <DropdownMenu.Item key={product.path} asChild>
+              <Fragment key={product.path}>
+              {divider && (
+                <DropdownMenu.Separator className="-mx-1.5 my-1.5 h-px bg-border" />
+              )}
+              <DropdownMenu.Item asChild>
                 <NavLink
                   to={to}
                   className={cn(
@@ -177,6 +188,7 @@ export function ProductCrumb({
                   <span className="truncate">{product.label}</span>
                 </NavLink>
               </DropdownMenu.Item>
+              </Fragment>
             );
           })}
         </DropdownMenu.Content>
