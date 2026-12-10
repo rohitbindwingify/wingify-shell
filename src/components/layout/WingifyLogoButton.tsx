@@ -21,7 +21,7 @@ const CROSSFADE_MS = 320;
 
 /** Preload all poses (light + dark) so product previews don't flash empty. */
 let mascotsPreloaded = false;
-function preloadMascots() {
+export function preloadMascots() {
   if (mascotsPreloaded || typeof window === "undefined") return;
   mascotsPreloaded = true;
   for (const id of MASCOT_IDS) {
@@ -35,7 +35,7 @@ function preloadMascots() {
 /**
  * Opacity-only crossfade between product poses when the active route changes.
  */
-function MascotMark({
+export function MascotMark({
   id,
   alt,
   colorMode,
