@@ -1258,9 +1258,11 @@ export function productForPath(pathname: string): ProductId {
     : "wingify";
 }
 
-/** Shared bottom utility bar (Activity, Help, Avatar) for products that bring their own Settings row. */
+/** Shared bottom utility bar (Help, Avatar) for products that bring their own Settings row.
+ *  Commerce has no Activity (account usage / timeline) button. */
 const SHARED_UTILITY_ITEMS = NAV.filter(
-  (item) => item.group === 3 && item.path !== "/settings"
+  (item) =>
+    item.group === 3 && item.path !== "/settings" && item.path !== "/activity-timeline"
 );
 
 /** Main-nav items for a product's rail (Commerce reuses the shared utility bar). */
