@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useRowsStore } from "../../store/rows";
 import { useRecommendationRowsStore } from "../../store/recommendationRows";
 import { showsCreate, pageLabel } from "../../lib/nav";
+import { TOPBAR_ACTIONS_ID, TOPBAR_CONTEXT_ID } from "./TopBarActions";
 import { usePlanModalsStore } from "@/store/planModals";
 import {
   CREATE_GROUP_LABELS,
@@ -146,12 +147,16 @@ export default function TopBar({ showLogo = false }: { showLogo?: boolean }) {
               /
             </span>
             <BreadcrumbNav />
+            {/* Page-owned context controls portal here via <TopBarActions slot="context">. */}
+            <div id={TOPBAR_CONTEXT_ID} className="ml-2 flex min-w-0 items-center gap-2 empty:hidden" />
           </>
         )}
       </div>
 
       {/* Actions slot — first-level TopBar only (not DetailShell / DrillIn). */}
       <div className="flex shrink-0 items-center gap-2">
+        {/* Page-owned actions portal here via <TopBarActions>. */}
+        <div id={TOPBAR_ACTIONS_ID} className="flex items-center gap-2 empty:hidden" />
         {!welcomeChrome && pathname === "/home/dashboard" && (
           <ChromeExtensionBanner
             preferCollapsed={
