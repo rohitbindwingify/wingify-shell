@@ -82,6 +82,7 @@ import PersonalizePage from "../pages/personalize/PersonalizePage";
 import PersonalizeComingSoonPage from "../pages/personalize/PersonalizeComingSoonPage";
 import CatalogPage from "../pages/commerce/CatalogPage";
 import SearchConfigurationPage from "../pages/commerce/SearchConfigurationPage";
+import GetStartedLinkEventsPage from "../pages/commerce/GetStartedLinkEventsPage";
 import RecommendationPage from "../pages/commerce/RecommendationPage";
 import RecommendationDetailPage from "../pages/commerce/RecommendationDetailPage";
 import RecommendationReportPage from "../pages/commerce/RecommendationReportPage";
@@ -138,6 +139,7 @@ const PAGES: Partial<Record<string, ComponentType>> = {
   "/data-360/metrics": MetricsPage,
   "/commerce/catalog": CatalogPage,
   [`${COMMERCE_BASE}/search/configuration`]: SearchConfigurationPage,
+  [`${COMMERCE_BASE}/get-started`]: GetStartedLinkEventsPage,
   "/commerce/recommendation": RecommendationPage,
   "/analytics/overview": AnalyticsOverviewPage,
   "/analytics/browse": AnalyticsBrowsePage,
