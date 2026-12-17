@@ -287,31 +287,48 @@ Example (GA4): purchase → items: [{ item_id: "M40995", quantity: 1, price: 210
 Once it's live, Wingify will detect it automatically within a day.`;
 
 /** Products shown in the storefront preview. Images are placeholders from public/commerce/products. */
+export type NotLinked = { sample: string; reason: string };
+
 export type PreviewProduct = {
   name: string;
+  /** Catalog product ID. */
+  id: string;
   image: string;
   views: number;
   carts: number;
   purchases: number;
   revenue: number;
-  /** An example product whose views we couldn't link, and why. */
-  viewsNotLinked?: { sample: string; reason: string };
+  /** Signals that didn't link for this product, with an example event value and why. */
+  notLinked?: { views?: NotLinked; carts?: NotLinked };
 };
 
+/** Products the tester can look up. Images are placeholders from public/commerce/products. */
 export const PREVIEW_PRODUCTS: PreviewProduct[] = [
-  { name: "LV Trainer Sneaker", image: "/commerce/products/sports-sneakers.webp", views: 1284, carts: 312, purchases: 96, revenue: 123840 },
-  { name: "Millionaire Sunglasses", image: "/commerce/products/black-sun-glasses.webp", views: 902, carts: 240, purchases: 71, revenue: 48990 },
-  { name: "Tambour Watch", image: "/commerce/products/brown-leather-belt-watch.webp", views: 655, carts: 118, purchases: 40, revenue: 276000 },
+  { name: "LV Trainer Sneaker", id: "1A9JH1", image: "/commerce/products/sports-sneakers.webp", views: 1284, carts: 312, purchases: 96, revenue: 123840 },
+  { name: "Millionaire Sunglasses", id: "Z1165W", image: "/commerce/products/black-sun-glasses.webp", views: 902, carts: 240, purchases: 71, revenue: 48990 },
+  { name: "Tambour Watch", id: "QBB169", image: "/commerce/products/brown-leather-belt-watch.webp", views: 655, carts: 118, purchases: 40, revenue: 276000 },
   {
     name: "Floral Evening Gown",
+    id: "1AB4XW",
     image: "/commerce/products/black-womens-gown.webp",
     views: 512,
     carts: 64,
     purchases: 12,
     revenue: 54000,
-    viewsNotLinked: {
-      sample: "/fra-fr/products/floral-evening-gown?utm_source=mail",
-      reason: "Its link has extra parts, like /fra-fr.",
+    notLinked: {
+      views: { sample: "/fra-fr/products/floral-evening-gown?utm_source=mail", reason: "Its link has extra parts, like /fra-fr" },
+    },
+  },
+  {
+    name: "Tartan Dress",
+    id: "1AC1NQ",
+    image: "/commerce/products/tartan-dress.webp",
+    views: 430,
+    carts: 88,
+    purchases: 19,
+    revenue: 39900,
+    notLinked: {
+      carts: { sample: "1AC1NQ-NEW", reason: "Its item ID has an extra ending, like -NEW" },
     },
   },
 ];
