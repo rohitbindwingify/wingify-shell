@@ -1,9 +1,8 @@
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { ExternalLink, Eye } from "@/components/icons/protoLucide";
-import { productForPath, visibleNav } from "../../config/navigation";
 import { firstChildPath } from "../../lib/nav";
-import { usePinnedPathsFor, useUIStore } from "../../store/ui";
+import { usePersonalNav } from "@/lib/personalNav";
 import { cn } from "../../lib/utils";
 
 // Docked-mode More panel: fills the docked panel column with every unpinned
@@ -12,9 +11,8 @@ import { cn } from "../../lib/utils";
 export default function MorePanel() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const pinnedPaths = usePinnedPathsFor(pathname);
-  const pin = useUIStore((s) => s.pin);
-  const unpinned = visibleNav(productForPath(pathname)).filter(
+  const { nav, pinnedPaths, pin, moreLabel } = usePersonalNav(pathname);
+  const unpinned = nav.filter(
     (i) => i.pinnable && !pinnedPaths.includes(i.path)
   );
 
@@ -22,7 +20,7 @@ export default function MorePanel() {
     <Tooltip.Provider delayDuration={300}>
       <nav className="h-full w-[248px] shrink-0 overflow-y-auto border-r border-panel-border bg-panel py-6 text-panel-foreground [scrollbar-width:thin]">
         <div className="px-5 pb-4 text-sm font-semibold text-foreground">
-          Other
+          {moreLabel}
         </div>
         <div className="flex flex-col px-3">
           {unpinned.map((item, groupIndex) => {

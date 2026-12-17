@@ -40,7 +40,6 @@ import {
 import {
   leafLandPath,
   productForPath,
-  visibleNav,
   type NavItem,
   type NavSection,
 } from "../../config/navigation";
@@ -58,11 +57,12 @@ import {
   useGetStartedNavLockTooltip,
   useIsGetStartedLocked,
 } from "@/store/getStartedOnboarding";
-import { canUnpinPath, usePinnedPathsFor, useUIStore } from "../../store/ui";
+import { useUIStore } from "../../store/ui";
 import { cn } from "../../lib/utils";
 import { IconVariantOverride } from "../icons/IconLibraryProvider";
 import SubNavPanel, { LeafIcon, toSentenceCase } from "./SubNavPanel";
 import ProfileMenuPanel from "./ProfileMenuPanel";
+import { usePersonalNav } from "@/lib/personalNav";
 import CommerceProfileMenuPanel from "./CommerceProfileMenuPanel";
 import OldNavFeedbackDialog from "./OldNavFeedbackDialog";
 import ActivityOverviewPopover from "./ActivityOverviewPopover";
@@ -314,11 +314,9 @@ export default function ExpandedNav({
   const toggleDock = () => toggleDockFor(dockProduct);
   const setDocked = (docked: boolean) => setDockedFor(docked, dockProduct);
   // Product shell (Wingify suite or standalone Commerce) owns the rail items and pins.
-  const pinnedPaths = usePinnedPathsFor(pathname);
-  const pin = useUIStore((s) => s.pin);
-  const unpin = useUIStore((s) => s.unpin);
-  const canUnpin = (path: string) => canUnpinPath(pinnedPaths, path);
-  const nav = visibleNav(productForPath(pathname));
+  // Personal menu (Home, Ask Wingz, your shortcuts, All products) or today's menu in classic mode.
+  const personalNav = usePersonalNav(pathname);
+  const { pinnedPaths, pin, unpin, canUnpin, nav, moreLabel } = personalNav;
   const navLocked = useIsGetStartedLocked();
   const lockTooltip = useGetStartedNavLockTooltip();
   const profileSubmenuOpen = useProfileSubmenuStore((s) => s.openCount > 0);
@@ -653,9 +651,11 @@ export default function ExpandedNav({
     ? []
     : nav.filter((i) => i.pinnable && !pinnedPaths.includes(i.path));
   /** Current route lives under an unpinned product — select it in More / … */
-  const unpinnedActivePath = unpinned.find(
-    (i) => activeItem?.path === i.path
-  )?.path;
+  const unpinnedActivePath = personalNav.shortcutPaths.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`)
+  )
+    ? undefined
+    : unpinned.find((i) => activeItem?.path === i.path)?.path;
 
   const flyoutItem = flyout
     ? nav.find((i) => i.path === flyout.path)
@@ -695,7 +695,12 @@ export default function ExpandedNav({
 
   const renderItem = (item: NavItem, inMore = false) => {
     const Icon = item.icon;
-    const isActive = findItemByPath(pathname)?.path === item.path;
+    const shortcutActive = personalNav.shortcutPaths.some(
+      (p) => pathname === p || pathname.startsWith(`${p}/`)
+    );
+    const isActive = item.shortcut
+      ? pathname === item.path || pathname.startsWith(`${item.path}/`)
+      : !shortcutActive && findItemByPath(pathname)?.path === item.path;
     const hasSections = !!item.sections;
     const open = openPath === item.path;
     const tooltipOnly = !!item.flyoutOnly && !hasSections;
@@ -1282,7 +1287,7 @@ export default function ExpandedNav({
                           type="button"
                           aria-expanded={moreOpen}
                           aria-label={
-                            moreOpen ? "Collapse Other" : "Expand Other"
+                            moreOpen ? `Collapse ${moreLabel}` : `Expand ${moreLabel}`
                           }
                           tabIndex={expanded ? undefined : -1}
                           onClick={() => setMoreOpen((open) => !open)}
@@ -1305,7 +1310,7 @@ export default function ExpandedNav({
                                 strokeWidth={1.75}
                               />
                             </span>
-                            <span className="font-medium">Other</span>
+                            <span className="font-medium">{moreLabel}</span>
                           </span>
                           <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
                             <ChevronDown
@@ -1345,7 +1350,7 @@ export default function ExpandedNav({
                       <div className="min-h-0 overflow-hidden">
                         <button
                           type="button"
-                          aria-label="Other products"
+                          aria-label={moreLabel}
                           tabIndex={expanded ? -1 : undefined}
                           onClick={(e) => openMoreFlyout(e.currentTarget)}
                           onMouseEnter={(e) => openMoreFlyout(e.currentTarget)}

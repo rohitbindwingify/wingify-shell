@@ -194,6 +194,8 @@ export type NavItem = {
   activeIcon?: LucideIcon;
   group: 1 | 2 | 3;
   pinnable?: boolean;
+  /** Personal menu: a page shortcut on the rail (not a whole product). */
+  shortcut?: boolean;
   /** Rendered as a circular avatar with these initials instead of the icon. */
   initials?: string;
   /** Tooltip only: no navigation on click, no sub-nav flyout on hover. */
@@ -292,6 +294,11 @@ function dummyNav(
 export const NAV: NavItem[] = [
   { label: "Home", path: "/home", icon: Home, group: 1, sections: [
     { items: [
+      { label: "Wingz", path: "/home/wingz", icon: Sparkles, hideCreate: true },
+      { label: "Wingz settings", path: "/home/playbook", icon: BookOpen, hideCreate: true },
+      { label: "Your view", path: "/home/your-view", icon: SlidersHorizontal, hideCreate: true },
+    ]},
+    { heading: "Overview", items: [
       { label: "Dashboard", path: "/home/dashboard", icon: LayoutGrid, hideCreate: true },
       { label: "Get Started", path: "/home/get-started", icon: Rocket, hideCreate: true },
       { label: "Campaigns Overview", path: "/home/roi-dashboard", icon: BarChart3, hideCreate: true },
@@ -464,6 +471,8 @@ export const NAV: NavItem[] = [
           icon: MousePointerClick,
           items: [
             { label: "Dashboard", path: "/insights/dashboard", icon: LayoutGrid, hideCreate: true },
+            { label: "Website overlay", path: "/insights/website-overlay", icon: Eye, hideCreate: true },
+            { label: "AI agent visitors", path: "/insights/ai-agents", icon: Bot, hideCreate: true },
             { label: "Heatmaps", path: "/insights/heatmaps", icon: Flame, hideCreate: true },
             {
               label: "Session Recordings",
@@ -724,6 +733,8 @@ export const NAV: NavItem[] = [
     sections: [
     { items: [{ label: "Dashboard", path: "/insights/dashboard", hideCreate: true }]},
     { items: [
+      { label: "Website overlay", path: "/insights/website-overlay", hideCreate: true },
+      { label: "AI agent visitors", path: "/insights/ai-agents", hideCreate: true },
       { label: "Heatmaps", path: "/insights/heatmaps", hideCreate: true },
       {
         label: "Session Recordings",

@@ -14,12 +14,14 @@ import {
   WingzHero,
 } from "./dashboard/cards";
 import TrialExpiredBanner from "@/components/home/TrialExpiredBanner";
+import TodayCard from "@/components/ai-first/TodayCard";
 
 export default function DashboardPage() {
   return (
     <div className="space-y-8 px-12 pb-16 pt-10">
         <TrialExpiredBanner />
         <WingzHero />
+        <TodayCard />
 
         {/* Metric + Funnel stacked full width */}
         <div className="flex flex-col gap-6">

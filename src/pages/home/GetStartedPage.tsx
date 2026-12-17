@@ -12,13 +12,14 @@ import GetStartedPageFooter from "./get-started/GetStartedPageFooter";
 import GetStartedSidebar from "./get-started/GetStartedSidebar";
 import GetStartedTaskPanel from "./get-started/GetStartedTaskPanel";
 import GetStartedUnlockPanel from "./get-started/GetStartedUnlockPanel";
+import SetUpWingzPanel from "./get-started/SetUpWingzPanel";
 import { useIsGetStartedLocked } from "@/store/getStartedOnboarding";
 
 export default function GetStartedPage() {
   const locked = useIsGetStartedLocked();
   const [params, setParams] = useSearchParams();
   const onFirstTest = params.get("track") === "first-test";
-  const [selectedItemId, setActiveItemId] = useState("basic-setup");
+  const [selectedItemId, setActiveItemId] = useState(params.get("item") ?? "basic-setup");
   const activeItemId = onFirstTest ? "first-test" : selectedItemId;
   const [activeTaskId, setActiveTaskId] = useState<string | null>("debug-website");
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
@@ -63,6 +64,8 @@ export default function GetStartedPage() {
           <GetStartedUnlockPanel />
         ) : onFirstTest ? (
           <FirstTestFlow />
+        ) : activeItemId === "set-up-wingz" ? (
+          <SetUpWingzPanel />
         ) : content?.kind === "task-list" ? (
           <GetStartedTaskPanel
             label={content.label}

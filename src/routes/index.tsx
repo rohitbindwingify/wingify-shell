@@ -25,6 +25,26 @@ import ShopifyMarketplacePage from "../pages/shopify-app/MarketplacePage";
 import ShopifyAdminHomePage from "../pages/shopify-app/AdminHomePage";
 import ShopifyInstallPage from "../pages/shopify-app/InstallPage";
 import PlaceholderPage from "../pages/PlaceholderPage";
+import StartPageRedirect from "../pages/ai-first/StartPageRedirect";
+import WingzHomePage from "../pages/ai-first/WingzHomePage";
+import PlaybookPage from "../pages/ai-first/PlaybookPage";
+import ItemPage from "../pages/ai-first/ItemPage";
+import YourViewPage from "../pages/ai-first/YourViewPage";
+import WelcomePage from "../pages/ai-first/WelcomePage";
+import { ChatgptMockPage, SlackMockPage } from "../pages/ai-first/OutsidePages";
+import { EdgeStatesPage, PrototypeGuidePage } from "../pages/ai-first/GuidePages";
+import {
+  AnalyticsStrip,
+  FlagRolloutStrip,
+  HeatmapsStrip,
+  PlanStrip,
+  RecordingsStrip,
+  SegmentsStrip,
+  SurveysStrip,
+  WebExperimentationStrip,
+  withWingz,
+} from "../components/ai-first/ProductStrips";
+import { AgentVisitorsPage, WebsiteOverlayPage } from "../pages/ai-first/InsightsPages";
 import WebExperimentation from "../pages/WebExperimentation";
 import ConfigPage from "../pages/config/ConfigPage";
 import ReportsPage from "../pages/reports/ReportsPage";
@@ -125,33 +145,38 @@ function LegacyPathPrefixRedirect({
 
 // Built pages, keyed by leaf path. Everything else falls back to PlaceholderPage.
 const PAGES: Partial<Record<string, ComponentType>> = {
+  "/home/wingz": WingzHomePage,
+  "/home/playbook": PlaybookPage,
+  "/home/your-view": YourViewPage,
+  "/insights/website-overlay": WebsiteOverlayPage,
+  "/insights/ai-agents": AgentVisitorsPage,
   "/home/dashboard": DashboardPage,
   "/home/get-started": GetStartedPage,
-  "/web-experiment": WebExperimentation,
+  "/web-experiment": withWingz(WebExperimentation, WebExperimentationStrip),
   "/personalize": PersonalizePage,
-  "/insights/session-recordings": SessionRecordingsPage,
-  "/insights/heatmaps": HeatmapsPage,
-  "/pulse/surveys": SurveysPage,
+  "/insights/session-recordings": withWingz(SessionRecordingsPage, RecordingsStrip),
+  "/insights/heatmaps": withWingz(HeatmapsPage, HeatmapsStrip),
+  "/pulse/surveys": withWingz(SurveysPage, SurveysStrip),
   "/pulse/concept-test": ConceptTestPage,
   "/feature-management/feature-flags": FeatureFlagsPage,
   "/feature-management/environments": EnvironmentsPage,
   "/feature-management/mutually-exclusive-groups": ExclusiveGroupsPage,
-  "/feature-management/flag-rollout": FlagRolloutPage,
+  "/feature-management/flag-rollout": withWingz(FlagRolloutPage, FlagRolloutStrip),
   "/feature-management/flag-testing": FlagTestingPage,
   "/feature-management/flag-multivariate": FlagMultivariatePage,
   "/feature-management/flag-personalize": FlagPersonalizePage,
   "/feature-management/tech-debt": TechDebtPage,
   "/data-360/attributes": AttributesPage,
   "/data-360/events": EventsPage,
-  "/data-360/segments": SegmentsPage,
+  "/data-360/segments": withWingz(SegmentsPage, SegmentsStrip),
   "/data-360/metrics": MetricsPage,
   "/commerce/catalog": CatalogPage,
   [`${COMMERCE_BASE}/search/configuration`]: SearchConfigurationPage,
   [`${COMMERCE_BASE}/get-started`]: GetStartedLinkEventsPage,
   "/commerce/recommendation": RecommendationPage,
-  "/analytics/overview": AnalyticsOverviewPage,
+  "/analytics/overview": withWingz(AnalyticsOverviewPage, AnalyticsStrip),
   "/analytics/browse": AnalyticsBrowsePage,
-  "/plan/observations": PlanObservationsPage,
+  "/plan/observations": withWingz(PlanObservationsPage, PlanStrip),
   "/plan/hypotheses": PlanHypothesesPage,
   "/plan/ideas": PlanIdeasPage,
 };
@@ -345,6 +370,16 @@ for (const item of [...NAV, ...COMMERCE_NAV]) {
   }
 }
 
+// AI-first: one case page per case (inside AppLayout, so the Home sub-nav stays).
+pageRoutes.push({ path: "/home/items/:id", element: <ItemPage /> });
+// Earlier AI-first URLs, merged into Home › Wingz and Playbook.
+for (const old of ["/home/today", "/home/cases", "/home/cases/:id", "/home/approvals", "/home/watchlist", "/home/weekly-review", "/home/team-activity"]) {
+  pageRoutes.push({ path: old, element: <Navigate to="/home/wingz" replace /> });
+}
+for (const old of ["/home/goals", "/home/business-profile"]) {
+  pageRoutes.push({ path: old, element: <Navigate to="/home/playbook" replace /> });
+}
+
 // Reports view of the web-experiment detail surface — same shell, own URL.
 detailRoutes.push({
   path: "/web-experiment/c/:entityId/reports",
@@ -520,6 +555,12 @@ export const router = createBrowserRouter([
   // Standalone prototype: Wingify Commerce onboarding as it appears inside a
   // Shopify store admin. Outside RootChrome so no Wingify chrome, banners or
   // intro modals render.
+  // AI-first onboarding: welcome screen after sign-up, without the app chrome (as in app-v3).
+  { path: "/welcome", element: <WelcomePage /> },
+  { path: "/prototype", element: <PrototypeGuidePage /> },
+  { path: "/prototype/edge-states", element: <EdgeStatesPage /> },
+  { path: "/prototype/slack", element: <SlackMockPage /> },
+  { path: "/prototype/chatgpt", element: <ChatgptMockPage /> },
   { path: "/shopify-app", element: <Navigate to="/shopify-app/admin" replace /> },
   { path: "/shopify-app/admin", element: <ShopifyAdminHomePage /> },
   { path: "/shopify-app/marketplace", element: <ShopifyMarketplacePage /> },
@@ -616,6 +657,12 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <Navigate to="/wingz/chat" replace /> },
           { path: "chat", element: <WingzChatPage /> },
+          { path: "ai-access", element: <Navigate to="/home/playbook#assistants" replace /> },
+          { path: "ask", element: <Navigate to="/home/wingz" replace /> },
+          { path: "learned", element: <Navigate to="/home/playbook#rules" replace /> },
+          { path: "autonomy", element: <Navigate to="/home/playbook#autonomy" replace /> },
+          { path: "activity", element: <Navigate to="/home/playbook#log" replace /> },
+          { path: "notifications", element: <Navigate to="/home/playbook#reach" replace /> },
           { path: "agents", element: <WingzAgentsPage /> },
           { path: "workflows", element: <WingzWorkflowsPage /> },
           { path: "workflows/:id", element: <WingzWorkflowEditorPage /> },
@@ -636,7 +683,7 @@ export const router = createBrowserRouter([
       {
         element: <AppLayout />,
         children: [
-          { path: "/", element: <Navigate to="/home/dashboard" replace /> },
+          { path: "/", element: <StartPageRedirect /> },
           { path: "/design/charts", element: <AnalyticsChartsPage /> },
           { path: "/design/forms", element: <FormGalleryPage /> },
           // Design preview — not listed in nav; rail shows Help + Profile only.

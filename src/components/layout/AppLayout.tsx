@@ -1,5 +1,7 @@
 /* Change summary: PageTabs (page tab strip) is commented out — Analytics pages each have their own nav row again. */
+import { useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
+import { usePersonalStore } from "@/store/personalization";
 import ExpandedNav from "./ExpandedNav";
 import GlobalWingzDock from "./GlobalWingzDock";
 // import PageTabs from "./PageTabs"; // @undo — re-enable with <PageTabs /> below
@@ -8,6 +10,11 @@ import TopBar from "./TopBar";
 export default function AppLayout() {
   const { pathname } = useLocation();
   const welcomeChrome = pathname === "/design/welcome-start";
+  // Count page visits per user, so Wingz can suggest shortcuts (never reorders the menu itself).
+  const visit = usePersonalStore((s) => s.visit);
+  useEffect(() => {
+    visit(pathname);
+  }, [pathname, visit]);
 
   // Docked = expanded labeled sidebar (accordion sub-nav); undocked = icon rail
   // with hover flyouts. One ExpandedNav morphs between both — icons stay put.

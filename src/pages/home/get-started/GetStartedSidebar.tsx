@@ -10,8 +10,10 @@ import {
   Plug,
   Rocket,
   Shield,
+  Sparkles,
   Zap,
 } from "@/components/icons/protoLucide";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   GET_STARTED_GROUPS,
@@ -103,6 +105,21 @@ export default function GetStartedSidebar({
             {basicSetup.label}
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={() => onItemSelect("set-up-wingz")}
+          className={cn(
+            "flex w-full items-center gap-2.5 rounded-md px-3 py-2.5 text-left text-sm transition-colors",
+            activeItemId === "set-up-wingz" ? navItemActive : navItemIdle
+          )}
+        >
+          <Sparkles className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="min-w-0 flex-1 truncate">Set up Wingz</span>
+          <Badge tone="berry" size="sm">
+            New
+          </Badge>
+        </button>
 
         {GET_STARTED_GROUPS.map((group) => {
           const Icon = groupIcon[group.icon];
