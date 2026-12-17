@@ -68,6 +68,7 @@ import {
   type PreviewProduct,
   SCENARIOS,
   TECH_MESSAGE,
+  FIX_INSTRUCTIONS,
   bestRule,
   eventsFor,
   rateFor,
@@ -1416,13 +1417,13 @@ function LaneDetail({
     return (
       <div className="grid gap-6 md:grid-cols-2">
         <div className="space-y-3 text-sm">
-          <p className="font-medium text-foreground">The real fix: products in every order</p>
+          <p className="font-medium text-foreground">The real fix: send products with every order</p>
           <p className="leading-relaxed text-muted-foreground">
-            {fmt(event.volume)} orders came in with a total but no product lines, like{" "}
-            <code className="rounded bg-muted px-1 font-mono text-xs">{event.samples[0]?.value.replace("Order ", "")}</code>. Your
-            tech team adds the product code to each order line.
+            {fmt(event.volume)} orders came in with a total but no products, like{" "}
+            <code className="rounded bg-muted px-1 font-mono text-xs">{event.samples[0]?.value.replace("Order ", "")}</code>. Each
+            order needs the product ID of every item bought.
           </p>
-          <CopyButton text={TECH_MESSAGE} label="Copy message for tech team" primary />
+          <FixInstructions />
         </div>
         <div className="space-y-3 rounded-xl border border-border bg-background p-4 text-sm">
           <div className="flex items-center justify-between gap-3">
@@ -2499,6 +2500,30 @@ function bestRateFor(e: EventSetup, keyId: string) {
   if (!k) return 0;
   const useful = (Object.keys(k.gains) as CleanupId[]).filter((c) => (k.gains[c] ?? 0) >= 3);
   return Math.max(...(Object.keys(k.rates) as CatalogField[]).map((f) => rateFor(e, { key: keyId, field: f, cleanups: useful })));
+}
+
+/** Ready-made instructions: paste them into an AI assistant, or share them with whoever manages your tracking. */
+function FixInstructions() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <CopyButton text={FIX_INSTRUCTIONS} label="Copy fix instructions" primary />
+        <Button variant="ghost" size="sm" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          {open ? "Hide" : "Preview"}
+        </Button>
+      </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Paste them into an AI assistant like ChatGPT or Claude to get the code, or share them with whoever manages your
+        tracking.
+      </p>
+      {open && (
+        <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-background p-3 font-mono text-[11px] leading-relaxed text-foreground">
+          {FIX_INSTRUCTIONS}
+        </pre>
+      )}
+    </div>
+  );
 }
 
 function CopyButton({ text, label, primary }: { text: string; label: string; primary?: boolean }) {

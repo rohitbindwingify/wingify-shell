@@ -286,6 +286,28 @@ Example (GA4): purchase → items: [{ item_id: "M40995", quantity: 1, price: 210
 
 Once it's live, Wingify will detect it automatically within a day.`;
 
+/** Fix instructions that work for a person or an AI assistant: context, the change, an example, how to check. */
+export const FIX_INSTRUCTIONS = `Task: add the products to every purchase (order) event on louisvuitton.com.
+
+Why: purchase events arrive with an order total but no products, so sales can't be counted per product.
+
+What to change: for every order, send one entry per product bought, with
+- item_id: the product ID, the same one used in the product catalog (e.g. M40995)
+- quantity
+- price
+
+Example (GA4 purchase event):
+gtag("event", "purchase", {
+  transaction_id: "LV-884120",
+  value: 2100.00,
+  currency: "EUR",
+  items: [{ item_id: "M40995", quantity: 1, price: 2100.00 }]
+});
+
+Using Segment, Salesforce Commerce or another tool? Send the same fields in its order event (often called "Order Completed" with a products list).
+
+How to check: place a test order and confirm the purchase event lists each product's item_id. Wingify picks it up automatically within a day.`;
+
 /** Products shown in the storefront preview. Images are placeholders from public/commerce/products. */
 export type NotLinked = { sample: string; reason: string };
 
