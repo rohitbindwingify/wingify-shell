@@ -13,9 +13,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronUp,
   Circle,
   Copy,
   Eye,
@@ -26,7 +28,9 @@ import {
   RotateCcw,
   ShoppingCart,
   Sparkles,
+  UserRound,
   X,
+  Zap,
 } from "@/components/icons/protoLucide";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -55,6 +59,9 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import LinkEventsV1 from "./GetStartedLinkEventsV1";
+import LinkAndSeeResults from "./GetStartedLinkEventsV3";
+import LinkEventsV4 from "./GetStartedLinkEventsV4";
 import { cn } from "@/lib/utils";
 import {
   CATALOG_FIELDS,
@@ -100,8 +107,8 @@ const UNIT: Record<EventId, string> = { view: "views", cart: "add-to-carts", pur
 /** How each cleanup reads as a problem in the shopper data. */
 const PROBLEM: Record<CleanupId, string> = {
   dropQuery: "tracking tags (?utm_source=…)",
-  dropLocale: "a language folder (/fr/…)",
-  beforeDash: "a size code (7702-NEW)",
+  dropLocale: "a language folder (/fra-fr/…)",
+  beforeDash: "a suffix (M46234-NEW)",
   lowercase: "mixed upper and lower case",
 };
 
@@ -125,103 +132,554 @@ const isUsable = (s: EventStatus) =>
 
 /* ------------------------------------------------------------------ */
 
+/*
+ * Flow:
+ *   1. Land on Get started → overview: progress and one "Next up" step to start.
+ *   2. Open "Enrich catalog with analytics data" (from Next up or the checklist) → intro:
+ *      what happens, what it needs, Start.
+ *   3. Start → detection runs (about 2 min in real life, a few seconds here).
+ *   4. Results → verdict, fixes, what already works, optional matching rules.
+ *   5. Save and continue → step is checked off in the checklist, done screen hands off to
+ *      the next step. "Do this later" goes back to the overview.
+ * Other checklist steps are outside this prototype and show their title only.
+ */
+
+const ENRICH_STEP = "Enrich catalog with analytics data";
+const NEXT_STEP = "Turn on recommendations";
+
+type EnrichPhase = "intro" | "detecting" | "results" | "done";
+type DoneSummary = { label: string; value: string; ok: boolean }[];
+
+type SetupStep = { label: string; done?: boolean };
+type SetupGroup = {
+  title: string;
+  /** Overrides the "x/y completed" line (the setup group shows its position instead). */
+  progress?: string;
+  icon?: typeof Eye;
+  collapsible?: boolean;
+  steps: SetupStep[];
+};
+
+function buildGroups(analyticsConnected: boolean, enrichDone: boolean): SetupGroup[] {
+  return [
+    {
+      title: "Choose your setup",
+      progress: "1 of 5",
+      steps: [
+        { label: "Your website" },
+        { label: "Languages and currencies" },
+        { label: "Your data" },
+        { label: "Your industry" },
+        { label: "Modules to try" },
+      ],
+    },
+    {
+      title: "Connect your catalog",
+      icon: BookOpen,
+      collapsible: true,
+      steps: [
+        { label: "Connect catalog source", done: true },
+        { label: "Set catalog basics" },
+        { label: "Import your catalog fields" },
+      ],
+    },
+    {
+      title: "Unleash algorithmic power",
+      icon: Zap,
+      collapsible: true,
+      steps: [
+        { label: "Connect analytics source", done: analyticsConnected },
+        { label: ENRICH_STEP, done: enrichDone },
+      ],
+    },
+    {
+      title: "Unleash personalization power",
+      icon: UserRound,
+      collapsible: true,
+      steps: [{ label: NEXT_STEP }, { label: "Personalize search results" }],
+    },
+  ];
+}
+
+type FlowVersion = "v1" | "v2" | "v3" | "v4";
+const VERSIONS: { id: FlowVersion; label: string; note: string }[] = [
+  { id: "v4", label: "V4 · Live storefront", note: "Reimagined: wires to your catalog, storefront lights up" },
+  { id: "v3", label: "V3 · Link and see", note: "V2 cards + V1 linking, with live product numbers" },
+  { id: "v2", label: "V2 · Fix list", note: "Guided flow with a checklist and fixes" },
+  { id: "v1", label: "V1 · Original", note: "Per-event cards, the very first version" },
+];
+
 export default function GetStartedLinkEventsPage() {
+  const [version, setVersion] = useState<FlowVersion>("v4");
+  return (
+    <>
+      {version === "v1" ? <LinkEventsV1 /> : <FixListFlow key={version} mode={version} />}
+
+      {/* Prototype-only: compare flow versions. Sits under the Use case pill. */}
+      <div className="fixed bottom-5 right-5 z-50 flex items-center gap-1 rounded-full border border-border bg-popover py-1 pl-4 pr-1 text-popover-foreground shadow-lg">
+        <span className="text-xs text-muted-foreground">Version</span>
+        <Select value={version} onValueChange={(v) => setVersion(v as FlowVersion)}>
+          <SelectTrigger className="h-8 w-44 rounded-full border-0 bg-transparent text-xs shadow-none">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end" side="top">
+            {VERSIONS.map((v) => (
+              <SelectItem key={v.id} value={v.id} className="text-xs">
+                <span className="font-medium">{v.label}</span>
+                <span className="block text-muted-foreground">{v.note}</span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    </>
+  );
+}
+
+function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
+  const merged = mode === "v3";
+  const [run, setRun] = useState(0);
   const [scenario, setScenario] = useState<ScenarioId>("typical");
+  /** null = the Get started overview. */
+  const [selected, setSelected] = useState<string | null>(null);
+  const [phase, setPhase] = useState<EnrichPhase>("intro");
+  const [summary, setSummary] = useState<DoneSummary>([]);
+
+  const analyticsConnected = scenario !== "noAnalytics";
+  const groups = buildGroups(analyticsConnected, phase === "done");
+
+  const changeScenario = (s: ScenarioId) => {
+    setScenario(s);
+    setSelected(ENRICH_STEP);
+    setPhase(s === "detecting" ? "detecting" : "results");
+    setRun((r) => r + 1);
+  };
 
   return (
-    <div className="px-12 pb-10 pt-10">
-      <div className="mb-10 flex flex-wrap items-start justify-between gap-6">
-        <div className="max-w-2xl">
-          <p className="text-sm text-muted-foreground">Get started · Step 4 of 7</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
-            Link shopper events to your products
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            Your analytics tells us what shoppers do. Your catalog lists what you sell. We match
-            the two, so every product gets its own views, add-to-carts and sales.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 rounded-lg border border-dashed border-border px-2 py-1.5">
-          <span className="pl-1 text-xs text-muted-foreground">Preview state</span>
-          <Select value={scenario} onValueChange={(v) => setScenario(v as ScenarioId)}>
-            <SelectTrigger className="h-7 w-48 border-0 bg-transparent text-xs shadow-none">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="end">
-              {SCENARIOS.map((s) => (
-                <SelectItem key={s.id} value={s.id} className="text-xs">
-                  <span className="font-medium">{s.label}</span>
-                  <span className="block text-muted-foreground">{s.note}</span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+    <div className="grid grid-cols-[300px_minmax(0,1fr)] gap-10 px-10 pb-24 pt-8">
+      <StepsList groups={groups} selected={selected} onSelect={setSelected} onHome={() => setSelected(null)} />
+
+      <div className={cn("min-w-0", mode !== "v4" && "max-w-[880px]")}>
+        {selected === null ? (
+          <Overview groups={groups} onOpen={setSelected} />
+        ) : selected === ENRICH_STEP && mode === "v4" ? (
+          <LinkEventsV4
+            key={`${scenario}-${run}`}
+            embedded={{
+              scenario,
+              entry:
+                phase === "intro" || phase === "detecting" ? "linking" : phase === "done" ? "live" : "review",
+              onBack: () => setSelected(null),
+              onLinked: () => setPhase("results"),
+              onLive: () => setPhase("done"),
+            }}
+          />
+        ) : selected === ENRICH_STEP ? (
+          <>
+            <div className="mb-8 flex flex-wrap items-start justify-between gap-6">
+              <div className="max-w-2xl">
+                <p className="text-sm text-muted-foreground">Unleash algorithmic power · Step 2 of 2</p>
+                <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
+                  Link shopper events to your products
+                </h1>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                  Your analytics tells us what shoppers do. Your catalog lists what you sell. We match
+                  the two, so every product gets its own views, add-to-carts and sales.
+                </p>
+              </div>
+            </div>
+
+            {!analyticsConnected ? (
+              <AnalyticsMissing />
+            ) : phase === "intro" ? (
+              <EnrichIntro onStart={() => setPhase("detecting")} onLater={() => setSelected(null)} />
+            ) : phase === "detecting" ? (
+              <Detecting onDone={() => setPhase("results")} />
+            ) : phase === "results" && merged ? (
+              <LinkAndSeeResults
+                key={scenario}
+                scenario={scenario === "detecting" ? "typical" : scenario}
+                onSave={(s) => {
+                  setSummary(s);
+                  setPhase("done");
+                }}
+                onLater={() => setSelected(null)}
+              />
+            ) : phase === "results" ? (
+              <LinkingResults
+                key={scenario}
+                scenario={scenario === "detecting" ? "typical" : scenario}
+                onSave={(s) => {
+                  setSummary(s);
+                  setPhase("done");
+                }}
+                onLater={() => setSelected(null)}
+              />
+            ) : (
+              <EnrichDone
+                summary={summary}
+                onNext={() => setSelected(NEXT_STEP)}
+                onReview={() => setPhase("results")}
+                onHome={() => setSelected(null)}
+              />
+            )}
+          </>
+        ) : (
+          <OtherStep label={selected} onHome={() => setSelected(null)} />
+        )}
       </div>
 
-      <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-10">
-        <StepsList analyticsConnected={scenario !== "noAnalytics"} />
-        <div className="min-w-0 max-w-[880px]">
-          <StepBody key={scenario} scenario={scenario} />
-        </div>
+      {/* Prototype-only: jump to a use case. Floats bottom-right like the guide dock. */}
+      <div className="fixed bottom-[68px] right-5 z-50 flex items-center gap-1 rounded-full border border-border bg-popover py-1 pl-4 pr-1 text-popover-foreground shadow-lg">
+        <span className="text-xs text-muted-foreground">Use case</span>
+        <Select value={scenario} onValueChange={(v) => changeScenario(v as ScenarioId)}>
+          <SelectTrigger className="h-8 w-44 rounded-full border-0 bg-transparent text-xs shadow-none">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end" side="top">
+            {SCENARIOS.map((s) => (
+              <SelectItem key={s.id} value={s.id} className="text-xs">
+                <span className="font-medium">{s.label}</span>
+                <span className="block text-muted-foreground">{s.note}</span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
     </div>
   );
 }
 
-/* ------------------------------------------------------------------ */
+/* ---------- Checklist ---------- */
 
-function StepsList({ analyticsConnected }: { analyticsConnected: boolean }) {
-  const steps = [
-    { label: "Connect your catalog", done: true },
-    { label: "Set catalog basics", done: true },
-    { label: "Connect analytics", done: analyticsConnected },
-    { label: "Link events", current: true },
-    { label: "Choose what to turn on" },
-    { label: "Add to your store" },
-    { label: "Go live" },
-  ];
+function StepsList({
+  groups,
+  selected,
+  onSelect,
+  onHome,
+}: {
+  groups: SetupGroup[];
+  selected: string | null;
+  onSelect: (label: string) => void;
+  onHome: () => void;
+}) {
   return (
-    <nav aria-label="Get started steps" className="sticky top-6 self-start">
-      <ol className="space-y-0.5">
-        {steps.map((s, i) => (
-          <li
-            key={s.label}
-            aria-current={s.current ? "step" : undefined}
-            className={cn(
-              "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px]",
-              s.current
-                ? "bg-background font-medium text-foreground shadow-sm ring-1 ring-border"
-                : "text-muted-foreground"
-            )}
-          >
-            {s.done ? (
-              <CheckCircle2 className="size-4 shrink-0 text-muted-foreground" aria-label="Done" />
-            ) : (
-              <span
-                className={cn(
-                  "flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] tabular-nums",
-                  s.current ? "bg-foreground text-background" : "border border-border"
-                )}
-              >
-                {i + 1}
-              </span>
-            )}
-            {s.label}
-          </li>
+    <nav
+      aria-label="Getting started"
+      className="sticky top-6 self-start rounded-2xl border border-border bg-background px-5 py-6"
+    >
+      <button
+        type="button"
+        onClick={onHome}
+        className={cn(
+          "-mx-2 rounded-lg px-2 py-1 text-left text-lg font-semibold tracking-tight text-foreground hover:bg-muted/60",
+          selected === null && "bg-muted/60"
+        )}
+      >
+        Getting started
+      </button>
+      <div className="mt-5 space-y-6">
+        {groups.map((g) => (
+          <SetupGroupBlock key={g.title} group={g} selected={selected} onSelect={onSelect} />
         ))}
-      </ol>
+      </div>
     </nav>
   );
 }
 
-/* ------------------------------------------------------------------ */
+function SetupGroupBlock({
+  group,
+  selected,
+  onSelect,
+}: {
+  group: SetupGroup;
+  selected: string | null;
+  onSelect: (label: string) => void;
+}) {
+  const holdsSelected = group.steps.some((s) => s.label === selected);
+  const [open, setOpen] = useState(group.steps.some((s) => s.done) || holdsSelected);
+  useEffect(() => {
+    if (holdsSelected) setOpen(true);
+  }, [holdsSelected]);
+  const done = group.steps.filter((s) => s.done).length;
+  const progress = group.progress ?? `${done}/${group.steps.length} completed`;
+  const Icon = group.icon;
+  const expanded = !group.collapsible || open;
 
-function StepBody({ scenario }: { scenario: ScenarioId }) {
-  const [detectionDone, setDetectionDone] = useState(scenario !== "detecting");
-  if (scenario === "noAnalytics") return <AnalyticsMissing />;
-  if (!detectionDone) return <Detecting onDone={() => setDetectionDone(true)} />;
-  return <LinkingResults scenario={scenario === "detecting" ? "typical" : scenario} />;
+  const header = (
+    <span className="flex min-w-0 flex-1 items-start gap-3">
+      {Icon && <Icon className="mt-0.5 size-5 shrink-0 text-foreground" aria-hidden />}
+      <span className="min-w-0">
+        <span className="block text-[15px] font-semibold leading-snug text-foreground">{group.title}</span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">{progress}</span>
+      </span>
+    </span>
+  );
+
+  return (
+    <section>
+      {group.collapsible ? (
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          className="flex w-full items-start gap-2 text-left"
+        >
+          {header}
+          <ChevronUp
+            className={cn("mt-1 size-4 shrink-0 text-foreground transition-transform", !open && "rotate-180")}
+            aria-hidden
+          />
+        </button>
+      ) : (
+        <div className="flex items-start">{header}</div>
+      )}
+
+      {expanded && (
+        <ol className="mt-3 space-y-1 pl-8">
+          {group.steps.map((s) => {
+            const current = s.label === selected;
+            return (
+              <li key={s.label}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(s.label)}
+                  aria-current={current ? "step" : undefined}
+                  className={cn(
+                    "flex w-full items-center gap-3 rounded-lg border px-2 py-2 text-left text-[13px] leading-snug text-foreground transition-colors",
+                    current ? "border-border bg-muted/60" : "border-transparent hover:bg-muted/40"
+                  )}
+                >
+                  <StepMark done={s.done} />
+                  {s.label}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function StepMark({ done }: { done?: boolean }) {
+  return done ? (
+    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-success-solid">
+      <Check className="size-3 text-background" aria-label="Done" />
+    </span>
+  ) : (
+    <span className="size-5 shrink-0 rounded-full border-2 border-muted-foreground/70" aria-hidden />
+  );
+}
+
+/* ---------- 1. Overview (landing) ---------- */
+
+function Overview({ groups, onOpen }: { groups: SetupGroup[]; onOpen: (label: string) => void }) {
+  const steps = groups.slice(1).flatMap((g) => g.steps.map((s) => ({ ...s, group: g.title })));
+  const doneCount = steps.filter((s) => s.done).length;
+  const enrichDone = steps.find((s) => s.label === ENRICH_STEP)?.done;
+  const next = enrichDone
+    ? {
+        label: NEXT_STEP,
+        group: "Unleash personalization power",
+        meta: "About 5 min",
+        body: "Pick where recommendations show on your store, like the product page and the cart.",
+      }
+    : {
+        label: ENRICH_STEP,
+        group: "Unleash algorithmic power",
+        meta: "Automatic · about 2 min",
+        body: "Links your analytics events to your products, so recommendations and search know what shoppers view, add to cart and buy.",
+      };
+  const open = steps.filter((s) => !s.done && s.label !== next.label).slice(0, 3);
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Welcome back, Rohit</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+          Finish setting up Commerce to start showing recommendations and smarter search on your store.
+          Steps can be done in any order.
+        </p>
+        <div className="mt-6 max-w-md">
+          <div className="mb-2 flex items-baseline justify-between text-xs">
+            <span className="font-medium text-foreground">Setup progress</span>
+            <span className="tabular-nums text-muted-foreground">
+              {doneCount} of {steps.length} steps done
+            </span>
+          </div>
+          <div
+            className="h-2 overflow-hidden rounded-full bg-foreground/10"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={steps.length}
+            aria-valuenow={doneCount}
+            aria-label="Setup progress"
+          >
+            <div
+              className="h-full rounded-full bg-foreground transition-[width] duration-500"
+              style={{ width: `${(doneCount / steps.length) * 100}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
+      <section className="rounded-xl border border-border bg-background px-6 py-6">
+        <p className="text-xs font-medium text-muted-foreground">Next up · {next.group}</p>
+        <h2 className="mt-1.5 text-lg font-semibold text-foreground">{next.label}</h2>
+        <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-muted-foreground">{next.body}</p>
+        <div className="mt-5 flex items-center gap-3">
+          <Button onClick={() => onOpen(next.label)}>
+            Start <ArrowRight aria-hidden />
+          </Button>
+          <span className="text-xs text-muted-foreground">{next.meta}</span>
+        </div>
+      </section>
+
+      {open.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-base font-semibold text-foreground">Also to do</h2>
+          <ul className="divide-y divide-border rounded-xl border border-border bg-background">
+            {open.map((s) => (
+              <li key={s.label}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(s.label)}
+                  className="flex w-full items-center gap-4 px-5 py-4 text-left hover:bg-muted/40"
+                >
+                  <StepMark />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-foreground">{s.label}</span>
+                    <span className="block text-xs text-muted-foreground">{s.group}</span>
+                  </span>
+                  <ArrowRight className="size-4 text-muted-foreground" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/* ---------- 2. Step intro ---------- */
+
+function EnrichIntro({ onStart, onLater }: { onStart: () => void; onLater: () => void }) {
+  const how = [
+    { title: "We read your last 30 days of events", body: "Product views, add-to-carts and purchases from your analytics." },
+    { title: "We match them to your 4,860 products", body: "We try each value in the events against your catalog and keep the one that matches best." },
+    { title: "You review what to fix", body: "Most stores need nothing. If something can be better, we show it with one fix each." },
+  ];
+  const needs = [
+    { label: "Catalog connected", detail: "4,860 products" },
+    { label: "Analytics connected", detail: "Google Analytics 4" },
+  ];
+  return (
+    <div className="space-y-6">
+      <section className="rounded-xl border border-border bg-background px-6 py-6">
+        <h2 className="text-base font-semibold text-foreground">How it works</h2>
+        <ol className="mt-5 space-y-5">
+          {how.map((h, i) => (
+            <li key={h.title} className="flex gap-4">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium tabular-nums text-foreground">
+                {i + 1}
+              </span>
+              <span>
+                <span className="block text-sm font-medium text-foreground">{h.title}</span>
+                <span className="mt-0.5 block text-sm text-muted-foreground">{h.body}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+
+        <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t border-border pt-5">
+          {needs.map((n) => (
+            <span key={n.label} className="flex items-center gap-2 text-sm text-foreground">
+              <StepMark done />
+              {n.label}
+              <span className="text-muted-foreground">· {n.detail}</span>
+            </span>
+          ))}
+        </div>
+      </section>
+
+      <div className="flex items-center gap-3">
+        <Button onClick={onStart}>Start linking</Button>
+        <Button variant="ghost" onClick={onLater}>
+          Do this later
+        </Button>
+        <span className="text-xs text-muted-foreground">Automatic · about 2 min · you can leave the page</span>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- 5. Done ---------- */
+
+function EnrichDone({
+  summary,
+  onNext,
+  onReview,
+  onHome,
+}: {
+  summary: DoneSummary;
+  onNext: () => void;
+  onReview: () => void;
+  onHome: () => void;
+}) {
+  return (
+    <div className="space-y-6">
+      <section className="rounded-xl border border-border bg-background px-6 py-8">
+        <div className="flex size-11 items-center justify-center rounded-full bg-success-bg">
+          <Check className="size-5 text-success-fg" aria-hidden />
+        </div>
+        <h2 className="mt-5 text-xl font-semibold tracking-tight text-foreground">Your catalog is being enriched</h2>
+        <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-muted-foreground">
+          Products start getting their numbers within the hour. We check your events every day and tell
+          you if a match rate drops.
+        </p>
+        <ul className="mt-6 divide-y divide-border rounded-lg border border-border">
+          {summary.map((s) => (
+            <li key={s.label} className="flex items-center gap-3 px-4 py-3 text-sm">
+              {s.ok ? (
+                <Check className="size-4 shrink-0 text-success-fg" aria-hidden />
+              ) : (
+                <AlertCircle className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              )}
+              <span className="font-medium text-foreground">{s.label}</span>
+              <span className="text-muted-foreground">{s.value}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button onClick={onNext}>
+          Next: {NEXT_STEP.toLowerCase()} <ArrowRight aria-hidden />
+        </Button>
+        <Button variant="ghost" onClick={onReview}>
+          Review links
+        </Button>
+        <Button variant="ghost" onClick={onHome}>
+          Back to Get started
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Steps outside this prototype ---------- */
+
+function OtherStep({ label, onHome }: { label: string; onHome: () => void }) {
+  return (
+    <div>
+      <h1 className="text-2xl font-semibold tracking-tight text-foreground">{label}</h1>
+      <Button variant="ghost" className="mt-4 -ml-3" onClick={onHome}>
+        Back to Get started
+      </Button>
+    </div>
+  );
 }
 
 function AnalyticsMissing() {
@@ -261,7 +719,7 @@ function Detecting({ onDone }: { onDone: () => void }) {
     <section className="rounded-xl border border-border bg-background p-8">
       <h2 className="text-lg font-semibold text-foreground">Finding the best way to link your events</h2>
       <p className="mt-1.5 text-sm text-muted-foreground">
-        We compare the values in your last 30 days of events with the 2,340 products in your
+        We compare the values in your last 30 days of events with the 4,860 products in your
         catalog. You can leave this page; we’ll keep going.
       </p>
       <ul className="mt-6 divide-y divide-border">
@@ -298,7 +756,15 @@ type Fix =
   | { kind: "notReceived"; event: EventSetup }
   | { kind: "noMatch"; event: EventSetup };
 
-function LinkingResults({ scenario }: { scenario: ScenarioId }) {
+function LinkingResults({
+  scenario,
+  onSave,
+  onLater,
+}: {
+  scenario: ScenarioId;
+  onSave: (summary: DoneSummary) => void;
+  onLater: () => void;
+}) {
   const events = useMemo(() => eventsFor(scenario), [scenario]);
   const detectedRules = () =>
     Object.fromEntries(events.filter((e) => e.detected).map((e) => [e.id, e.detected!])) as Partial<
@@ -404,7 +870,6 @@ function LinkingResults({ scenario }: { scenario: ScenarioId }) {
   }
   const weight = (f: Fix) => (f.kind === "suggest" ? -f.extra : -1e9);
   fixes.sort((a, b) => weight(a) - weight(b));
-  const blockers = fixes.filter((f) => f.kind !== "suggest" && !(f.kind === "noProducts" && estimate));
   const fixedIds = events.filter((e) => fixedFrom[e.id]).map((e) => e.id);
   const working = events.filter((e) => isUsable(statuses[e.id]) && rules[e.id]);
 
@@ -419,22 +884,17 @@ function LinkingResults({ scenario }: { scenario: ScenarioId }) {
         onRecheck={recheck}
       />
 
+      {(fixes.length > 0 || fixedIds.length > 0) && (
       <section aria-labelledby="fixes-heading">
         <div className="mb-3 flex items-baseline justify-between">
           <h2 id="fixes-heading" className="text-base font-semibold text-foreground">
-            {fixes.length === 0 ? "Nothing to fix" : `${fixes.length} ${fixes.length === 1 ? "fix" : "fixes"} to look at`}
+            {fixes.length === 0 ? "Fixed" : `${fixes.length} ${fixes.length === 1 ? "fix" : "fixes"} to look at`}
           </h2>
           {fixes.length > 0 && (
             <p className="text-xs text-muted-foreground">Ordered by what they block, then what they add</p>
           )}
         </div>
 
-        {fixes.length === 0 && fixedIds.length === 0 ? (
-          <div className="flex items-center gap-3 rounded-xl border border-border bg-background px-5 py-4 text-sm text-muted-foreground">
-            <CheckCircle2 className="size-4 text-success-fg" aria-hidden />
-            Every event links well. We’ll check again each day and tell you if that changes.
-          </div>
-        ) : (
           <ul className="space-y-3">
             {fixes.map((f) => (
               <li key={`${f.kind}-${f.event.id}`}>
@@ -482,8 +942,8 @@ function LinkingResults({ scenario }: { scenario: ScenarioId }) {
               );
             })}
           </ul>
-        )}
       </section>
+      )}
 
       {working.length > 0 && (
         <section aria-labelledby="working-heading">
@@ -544,22 +1004,29 @@ function LinkingResults({ scenario }: { scenario: ScenarioId }) {
         </section>
       )}
 
-      <div className="sticky bottom-6 z-10 flex items-center justify-between gap-6 rounded-xl border border-border bg-background/95 py-3 pl-5 pr-3 shadow-lg backdrop-blur">
-        <p className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground">
-          {saved ? (
-            <>
-              <CheckCircle2 className="size-4 shrink-0 text-success-fg" aria-hidden />
-              Saved. We check your events every day and tell you if anything drops.
-            </>
-          ) : blockers.length > 0 ? (
-            "You can continue and come back to these fixes. Products only get the numbers that are linked."
-          ) : (
-            "Looks good. Save to start filling your products with these numbers."
-          )}
-        </p>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button variant="ghost">Do this later</Button>
-          <Button onClick={() => setSaved(true)} disabled={saved}>
+      <div className="flex items-center gap-3">
+          <Button
+            onClick={() => {
+              setSaved(true);
+              onSave(
+                events.map((e) => {
+                  const st = statuses[e.id];
+                  const value =
+                    st.state === "estimated"
+                      ? `~${ESTIMATE_COVERAGE}% estimated from add-to-carts until orders list their products`
+                      : st.state === "noProductInfo"
+                        ? "Waiting on your tech team to add products to orders"
+                        : st.state === "notReceived"
+                          ? "Not received yet"
+                          : st.state === "skipped"
+                            ? "Skipped"
+                            : `${st.rate}% linked`;
+                  return { label: e.label, value, ok: isUsable(st) };
+                })
+              );
+            }}
+            disabled={saved}
+          >
             {saved ? (
               <>
                 <Check aria-hidden /> Saved
@@ -568,7 +1035,9 @@ function LinkingResults({ scenario }: { scenario: ScenarioId }) {
               "Save and continue"
             )}
           </Button>
-        </div>
+          <Button variant="ghost" onClick={onLater}>
+            Do this later
+          </Button>
       </div>
     </div>
   );

@@ -12,10 +12,10 @@ export type CatalogField = "link" | "id" | "variantSku" | "name";
 export type CleanupId = "dropQuery" | "dropLocale" | "beforeDash" | "lowercase";
 
 export const CATALOG_FIELDS: { id: CatalogField; label: string; sample: string }[] = [
-  { id: "link", label: "Product link", sample: "https://maison-fromage.fr/comte-18-mois-200g" },
-  { id: "id", label: "Product ID", sample: "3245" },
-  { id: "variantSku", label: "Variant SKU", sample: "3245-200G" },
-  { id: "name", label: "Product name", sample: "Comté AOP 18 mois 200 g" },
+  { id: "link", label: "Product link", sample: "https://louisvuitton.com/products/neverfull-mm-monogram" },
+  { id: "id", label: "Product ID", sample: "M40995" },
+  { id: "variantSku", label: "Variant SKU", sample: "1A9JGG-42" },
+  { id: "name", label: "Product name", sample: "Neverfull MM Monogram" },
 ];
 
 export const CLEANUPS: Record<CleanupId, { label: string; detail: string }> = {
@@ -25,11 +25,11 @@ export const CLEANUPS: Record<CleanupId, { label: string; detail: string }> = {
   },
   dropLocale: {
     label: "Ignore the language folder",
-    detail: "Treats /fr/comte-18-mois and /comte-18-mois as the same page",
+    detail: "Treats /fra-fr/neverfull-mm and /neverfull-mm as the same page",
   },
   beforeDash: {
     label: "Keep the part before “-”",
-    detail: "Turns 3245-200G into 3245",
+    detail: "Turns M46234-NEW into M46234",
   },
   lowercase: {
     label: "Ignore upper and lower case",
@@ -106,15 +106,15 @@ const viewKeys: KeyOption[] = [
     id: "page_url",
     path: "page_location",
     label: "Page URL",
-    sample: "https://maison-fromage.fr/fr/comte-18-mois-200g?utm_source=mail",
-    rates: { link: 74, name: 0, id: 0, variantSku: 0 },
-    gains: { dropQuery: 9, dropLocale: 13, lowercase: 1 },
+    sample: "https://louisvuitton.com/fra-fr/products/neverfull-mm-monogram?utm_source=mail",
+    rates: { link: 98, name: 0, id: 0, variantSku: 0 },
+    gains: { dropQuery: 1 },
   },
   {
     id: "page_path",
     path: "page_path",
     label: "Page path",
-    sample: "/fr/comte-18-mois-200g",
+    sample: "/fra-fr/products/neverfull-mm-monogram",
     rates: { link: 61, name: 0, id: 0, variantSku: 0 },
     gains: { dropLocale: 21, lowercase: 1 },
   },
@@ -122,7 +122,7 @@ const viewKeys: KeyOption[] = [
     id: "page_title",
     path: "page_title",
     label: "Page title",
-    sample: "Comté AOP 18 mois 200 g | Maison Fromage",
+    sample: "Neverfull MM Monogram | Louis Vuitton",
     rates: { name: 38, link: 0, id: 0, variantSku: 0 },
     gains: { lowercase: 4 },
   },
@@ -133,7 +133,7 @@ const cartKeys: KeyOption[] = [
     id: "sku",
     path: "items[].item_id",
     label: "Item ID",
-    sample: "5521-50CL",
+    sample: "M41112-NEW",
     rates: { id: 88, variantSku: 41, name: 0, link: 0 },
     gains: { beforeDash: 9, lowercase: 1 },
   },
@@ -141,34 +141,34 @@ const cartKeys: KeyOption[] = [
     id: "item_name",
     path: "items[].item_name",
     label: "Item name",
-    sample: "Huile d’olive vierge extra 50 cl",
+    sample: "Speedy Bandoulière 25 Monogram",
     rates: { name: 64, id: 0, variantSku: 0, link: 0 },
     gains: { lowercase: 6 },
   },
 ];
 
 const viewSamples: Sample[] = [
-  { value: "…/comte-18-mois-200g", product: "Comté AOP 18 mois 200 g" },
-  { value: "…/beurre-demi-sel-250g", product: "Beurre demi-sel 250 g" },
-  { value: "…/fr/brie-de-meaux", product: "Brie de Meaux AOP", needs: "dropLocale" },
-  { value: "…/roquefort?utm_source=mail", product: "Roquefort Papillon", needs: "dropQuery" },
-  { value: "…/blog/accords-vins", product: "", reason: "Blog page, not a product" },
-  { value: "…/panier", product: "", reason: "Cart page, not a product" },
+  { value: "…/neverfull-mm-monogram", product: "Neverfull MM Monogram" },
+  { value: "…/keepall-bandouliere-45", product: "Keepall Bandoulière 45" },
+  { value: "…/fra-fr/capucines-mm", product: "Capucines MM", needs: "dropLocale" },
+  { value: "…/lv-trainer-sneaker?utm_source=mail", product: "LV Trainer Sneaker", needs: "dropQuery" },
+  { value: "…/stories/fashion-show", product: "", reason: "Editorial page, not a product" },
+  { value: "…/cart", product: "", reason: "Cart page, not a product" },
 ];
 
 const cartSamples = (variants: boolean): Sample[] =>
   variants
     ? [
-        { value: "3245-200G", product: "Comté AOP 18 mois · 200 g", needs: "variantSku" },
-        { value: "3245-500G", product: "Comté AOP 18 mois · 500 g", needs: "variantSku" },
-        { value: "5521", product: "Huile d’olive vierge extra" },
-        { value: "8810-1KG", product: "Sel de Guérande · 1 kg", needs: "variantSku" },
+        { value: "1A9JGG-42", product: "LV Trainer Sneaker · size 42", needs: "variantSku" },
+        { value: "1A9JGG-43", product: "LV Trainer Sneaker · size 43", needs: "variantSku" },
+        { value: "M40995", product: "Neverfull MM Monogram" },
+        { value: "M0936-90", product: "LV Initiales Belt · 90 cm", needs: "variantSku" },
         { value: "GIFT-CARD", product: "", reason: "Gift card, not in your catalog" },
       ]
     : [
-        { value: "5521", product: "Huile d’olive vierge extra 50 cl" },
-        { value: "3245", product: "Comté AOP 18 mois 200 g" },
-        { value: "7702-NEW", product: "Miel de lavande 250 g", needs: "beforeDash" },
+        { value: "M41112", product: "Speedy Bandoulière 25 Monogram" },
+        { value: "M40995", product: "Neverfull MM Monogram" },
+        { value: "M46234-NEW", product: "Capucines MM", needs: "beforeDash" },
         { value: "GIFT-CARD", product: "", reason: "Gift card, not in your catalog" },
       ];
 
@@ -184,7 +184,7 @@ export function eventsFor(scenario: ScenarioId): EventSetup[] {
     powers: "Trending picks and popularity in search",
     volume: newStore ? 340 : 10000,
     keys: healthy
-      ? viewKeys.map((k) => (k.id === "page_url" ? { ...k, rates: { ...k.rates, link: 95 } } : k))
+      ? viewKeys.map((k) => (k.id === "page_url" ? { ...k, rates: { ...k.rates, link: 99 } } : k))
       : viewKeys,
     detected: { key: "page_url", field: "link", cleanups: [] },
     samples: viewSamples,
@@ -221,7 +221,7 @@ export function eventsFor(scenario: ScenarioId): EventSetup[] {
             id: "items_id",
             path: "items[].item_id",
             label: "Item ID",
-            sample: "3245",
+            sample: "M40995",
             rates: { id: 98, variantSku: 20, name: 0, link: 0 },
             gains: {},
           },
@@ -230,10 +230,10 @@ export function eventsFor(scenario: ScenarioId): EventSetup[] {
     detected: healthy || newStore ? { key: "items_id", field: "id", cleanups: [] } : undefined,
     samples:
       healthy || newStore
-        ? [{ value: "3245", product: "Comté AOP 18 mois 200 g" }]
+        ? [{ value: "M40995", product: "Neverfull MM Monogram" }]
         : [
-            { value: "Order LGE-884120", product: "", reason: "The order has a total but no product lines" },
-            { value: "Order LGE-884121", product: "", reason: "The order has a total but no product lines" },
+            { value: "Order LV-884120", product: "", reason: "The order has a total but no product lines" },
+            { value: "Order LV-884121", product: "", reason: "The order has a total but no product lines" },
           ],
   };
 
@@ -282,12 +282,12 @@ Could you add the products to each purchase event? For every order line, send:
 • item_id: the product ID, the same one as in our product feed
 • quantity and price
 
-Example (GA4): purchase → items: [{ item_id: "3245", quantity: 1, price: 12.90 }]
+Example (GA4): purchase → items: [{ item_id: "M40995", quantity: 1, price: 2100.00 }]
 
 Once it's live, Wingify will detect it automatically within a day.`;
 
 export const PREVIEW_PRODUCTS = [
-  { name: "Comté AOP 18 mois 200 g", views: 1284, carts: 312, purchases: 96, revenue: 1238 },
-  { name: "Huile d’olive vierge extra 50 cl", views: 902, carts: 240, purchases: 71, revenue: 1065 },
-  { name: "Brie de Meaux AOP", views: 655, carts: 118, purchases: 40, revenue: 476 },
+  { name: "Neverfull MM Monogram", views: 1284, carts: 312, purchases: 96, revenue: 201600 },
+  { name: "Speedy Bandoulière 25", views: 902, carts: 240, purchases: 71, revenue: 156200 },
+  { name: "Capucines MM", views: 655, carts: 118, purchases: 40, revenue: 236000 },
 ];
