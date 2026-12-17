@@ -394,13 +394,13 @@ function Experience({
         )}
       </header>
 
-      <div className={cn("grid items-start", embedded ? "grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]" : "grid-cols-[minmax(0,1fr)_400px] gap-10")}>
+      <div className={cn("grid items-stretch", embedded ? "grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]" : "grid-cols-[minmax(0,1fr)_400px] gap-10")}>
         {/* ------------- Left: the wiring ------------- */}
-        <div className="min-w-0 space-y-4">
+        <div className="flex min-w-0 flex-col gap-4">
           {phase !== "live" && <KnowGap events={events} />}
           {phase === "live" && <LiveBanner statuses={statuses} events={events} onReview={() => setPhase("review")} />}
 
-          <section className="rounded-2xl border border-border bg-background">
+          <section className="flex flex-1 flex-col rounded-2xl border border-border bg-background">
             <div className="space-y-2.5 border-b border-border px-6 py-4 text-xs text-muted-foreground">
               <div className="flex items-center justify-between gap-4">
                 <span>{analytics ? `Events from ${SOURCES.length} sources · last 30 days` : "Events"}</span>
@@ -525,7 +525,7 @@ function Experience({
         </div>
 
         {/* ------------- Right: the storefront ------------- */}
-        <aside className="space-y-4 rounded-2xl border border-border bg-background p-5 xl:sticky xl:top-6">
+        <aside className="flex flex-col gap-3 rounded-2xl border border-border bg-background p-4">
           <div>
             <p className="text-sm font-semibold text-foreground">
               {phase === "live" ? "Live on louisvuitton.com" : "What shoppers will see"}
@@ -2280,7 +2280,7 @@ function StorefrontPreview({
   const show = (sig: Signal) => (enriched ? on[sig] : false);
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-1 flex-col gap-3">
       {/* Controls: compare, and which product */}
       <div className="space-y-2">
         <div role="radiogroup" aria-label="Compare" className="grid grid-cols-2 rounded-lg bg-muted p-0.5 text-xs">
@@ -2306,7 +2306,7 @@ function StorefrontPreview({
       </div>
 
       {/* The page, on a soft stage */}
-      <div className="-mx-1 rounded-xl bg-muted p-3">
+      <div className="flex-1 rounded-xl bg-muted p-2.5">
         <div className="overflow-hidden rounded-lg border border-border bg-background shadow-sm">
           {/* Browser chrome */}
           <div className="flex items-center gap-2 border-b border-border px-3 py-2">
@@ -2321,10 +2321,10 @@ function StorefrontPreview({
             {live && <span className="rounded-full bg-success-bg px-2 py-0.5 text-[10px] font-medium text-success-fg">Live</span>}
           </div>
 
-          <div className="space-y-4 p-4">
+          <div className="space-y-3 p-3">
             {/* Product photo with badges */}
             <div className="relative overflow-hidden rounded-lg bg-muted/40">
-              <img src={p.image} alt={p.name} className="mx-auto aspect-[4/3] w-full object-contain p-4" />
+              <img src={p.image} alt={p.name} className="mx-auto aspect-[16/9] w-full object-contain p-3" />
               {[
                 { dir: -1, Icon: ChevronLeft, label: "Previous product", side: "left-2" },
                 { dir: 1, Icon: ChevronRight, label: "Next product", side: "right-2" },
@@ -2389,7 +2389,7 @@ function StorefrontPreview({
                       {others.map((o) => (
                         <div key={o.name} className="rounded-lg border border-border p-2">
                           <div className="mb-1.5 rounded-md bg-muted/40">
-                            <img src={o.image} alt="" className="mx-auto h-16 w-full object-contain p-1.5" />
+                            <img src={o.image} alt="" className="mx-auto h-10 w-full object-contain p-1" />
                           </div>
                           <p className="truncate text-xs font-medium text-foreground">{o.name}</p>
                           <p className="text-[11px] text-muted-foreground">€{fmt(PRICE[o.name])}</p>
