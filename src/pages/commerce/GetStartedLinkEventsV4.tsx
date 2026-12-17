@@ -29,6 +29,7 @@ import {
   Receipt,
   RefreshCw,
   RotateCcw,
+  Search,
   ShoppingCart,
   Sparkles,
   Trophy,
@@ -466,7 +467,7 @@ function Experience({
             </ul>
 
             {/* Footer: the one action of the moment */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border px-6 py-5">
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-4 border-t border-border px-6 py-5">
               {!analytics ? (
                 <>
                   <p className="text-sm text-muted-foreground">
@@ -525,15 +526,17 @@ function Experience({
         </div>
 
         {/* ------------- Right: the storefront ------------- */}
-        <aside className="flex flex-col gap-3 rounded-2xl border border-border bg-background p-4">
+        {/* Wrapper stretches to the left column; the card inside fills it, capped to the screen so it can stick. */}
+        <div>
+        <aside className="sticky top-6 flex h-full max-h-[calc(100vh-6.5rem)] flex-col gap-3 overflow-y-auto rounded-2xl border border-border bg-background p-4">
           <div>
             <p className="text-sm font-semibold text-foreground">
-              {phase === "live" ? "Live on louisvuitton.com" : "What shoppers will see"}
+              {phase === "live" ? "Live on louisvuitton.com" : "How your product page changes"}
             </p>
             <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
               {phase === "live"
-                ? "Your product pages now show these numbers and picks."
-                : "Shopper activity becomes badges, numbers and picks on your product pages."}
+                ? "Your products now show badges, recommendations and a better spot in search."
+                : "Linked products get badges, recommendations and a better spot in search."}
             </p>
           </div>
           <StorefrontPreview
@@ -544,6 +547,7 @@ function Experience({
             idle={phase === "idle"}
           />
         </aside>
+        </div>
       </div>
     </div>
   );
@@ -2276,7 +2280,8 @@ function StorefrontPreview({
   const carts = metric(p.carts, visible.cart);
   const sold = metric(p.purchases, visible.purchase);
   const slug = p.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, "");
-  const on: Record<Signal, boolean> = { views: !!views, "add-to-carts": !!carts, purchases: !!sold };
+  const viewsMiss = p.viewsNotLinked;
+  const on: Record<Signal, boolean> = { views: !!views && !viewsMiss, "add-to-carts": !!carts, purchases: !!sold };
   const show = (sig: Signal) => (enriched ? on[sig] : false);
 
   return (
@@ -2362,19 +2367,25 @@ function StorefrontPreview({
             {enriched ? (
               <>
                 <div className="space-y-1.5">
+                  {viewsMiss && !idle ? (
+                    <div className="rounded-lg border border-dashed border-danger-fg/40 bg-danger-bg/40 px-2.5 py-1.5 text-xs">
+                      <p className="flex items-center gap-1.5 font-medium text-danger-fg">
+                        <Link2Off className="size-3.5 shrink-0" aria-hidden /> Views not linked for this product
+                      </p>
+                      <p className="mt-0.5 text-muted-foreground" title={viewsMiss.sample}>
+                        {viewsMiss.reason}
+                      </p>
+                    </div>
+                  ) : (
                   <Enriched on={on.views} from="views" idle={idle}>
-                    <Eye className="size-3.5 text-muted-foreground" aria-hidden />
-                    <span>
-                      <strong className="font-semibold tabular-nums">{views ? fmt(views.value) : "—"}</strong> views this month
-                    </span>
+                    <Search className="size-3.5 text-muted-foreground" aria-hidden />
+                    <span>Ranks higher in search</span>
                   </Enriched>
+                  )}
                   <Enriched on={on.purchases} from="purchases" idle={idle}>
-                    <Receipt className="size-3.5 text-muted-foreground" aria-hidden />
+                    <Trophy className="size-3.5 text-muted-foreground" aria-hidden />
                     <span>
-                      <strong className="font-semibold tabular-nums">
-                        {sold ? `${sold.estimated ? "~" : ""}${fmt(sold.value)}` : "—"}
-                      </strong>{" "}
-                      sold{sold?.estimated && <span className="text-muted-foreground"> · estimated</span>}
+                      Listed in Best sellers{sold?.estimated && <span className="text-muted-foreground"> · estimated</span>}
                     </span>
                   </Enriched>
                 </div>
@@ -2386,7 +2397,7 @@ function StorefrontPreview({
                   </div>
                   {on["add-to-carts"] ? (
                     <div className="grid grid-cols-2 gap-2">
-                      {others.map((o) => (
+                      {others.slice(0, 2).map((o) => (
                         <div key={o.name} className="rounded-lg border border-border p-2">
                           <div className="mb-1.5 rounded-md bg-muted/40">
                             <img src={o.image} alt="" className="mx-auto h-10 w-full object-contain p-1" />

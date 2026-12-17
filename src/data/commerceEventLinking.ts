@@ -287,8 +287,31 @@ Example (GA4): purchase → items: [{ item_id: "M40995", quantity: 1, price: 210
 Once it's live, Wingify will detect it automatically within a day.`;
 
 /** Products shown in the storefront preview. Images are placeholders from public/commerce/products. */
-export const PREVIEW_PRODUCTS = [
+export type PreviewProduct = {
+  name: string;
+  image: string;
+  views: number;
+  carts: number;
+  purchases: number;
+  revenue: number;
+  /** An example product whose views we couldn't link, and why. */
+  viewsNotLinked?: { sample: string; reason: string };
+};
+
+export const PREVIEW_PRODUCTS: PreviewProduct[] = [
   { name: "LV Trainer Sneaker", image: "/commerce/products/sports-sneakers.webp", views: 1284, carts: 312, purchases: 96, revenue: 123840 },
   { name: "Millionaire Sunglasses", image: "/commerce/products/black-sun-glasses.webp", views: 902, carts: 240, purchases: 71, revenue: 48990 },
   { name: "Tambour Watch", image: "/commerce/products/brown-leather-belt-watch.webp", views: 655, carts: 118, purchases: 40, revenue: 276000 },
+  {
+    name: "Floral Evening Gown",
+    image: "/commerce/products/black-womens-gown.webp",
+    views: 512,
+    carts: 64,
+    purchases: 12,
+    revenue: 54000,
+    viewsNotLinked: {
+      sample: "/fra-fr/products/floral-evening-gown?utm_source=mail",
+      reason: "Its link has extra parts, like /fra-fr.",
+    },
+  },
 ];
