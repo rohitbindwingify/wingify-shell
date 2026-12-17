@@ -111,8 +111,14 @@ type ParamMode = "tracking" | "allExcept";
 type Params = { on: boolean; mode: ParamMode; ignore: string[]; keep: string[] };
 type Step =
   | { id: number; kind: "before"; sep: string }
+  | { id: number; kind: "after"; sep: string }
+  | { id: number; kind: "remove"; text: string; regex?: boolean }
   | { id: number; kind: "suffix"; suffix: string }
   | { id: number; kind: "replace"; from: string; to: string }
+  | { id: number; kind: "params"; keep: string }
+  | { id: number; kind: "locale" }
+  | { id: number; kind: "fragment" }
+  | { id: number; kind: "lowercase" }
   | { id: number; kind: "variants" };
 type Extras = { params: Params; steps: Step[] };
 
@@ -122,30 +128,100 @@ const NO_EXTRAS: Extras = {
   steps: [],
 };
 let stepSeq = 1;
-const newStep = (kind: Step["kind"]): Step =>
-  kind === "before"
-    ? { id: stepSeq++, kind, sep: "-" }
-    : kind === "suffix"
-      ? { id: stepSeq++, kind, suffix: "_PART" }
-      : kind === "replace"
-        ? { id: stepSeq++, kind, from: "_", to: " " }
-        : { id: stepSeq++, kind };
+const newStep = (kind: Step["kind"]): Step => {
+  const id = stepSeq++;
+  switch (kind) {
+    case "before":
+      return { id, kind, sep: "-" };
+    case "after":
+      return { id, kind, sep: "/" };
+    case "remove":
+      return { id, kind, text: "" };
+    case "suffix":
+      return { id, kind, suffix: "_PART" };
+    case "replace":
+      return { id, kind, from: "_", to: " " };
+    case "params":
+      return { id, kind, keep: "" };
+    default:
+      return { id, kind };
+  }
+};
 
+/** Every step a rule can use, in the order the menu shows them. */
 const STEP_LABEL: Record<Step["kind"], string> = {
   before: "Keep the part before",
-  suffix: "Remove a suffix",
-  replace: "Replace a character",
-  variants: "One product, several keys",
+  after: "Keep the part after",
+  remove: "Remove text",
+  suffix: "Remove at the end",
+  replace: "Replace text",
+  params: "Remove URL parameters",
+  locale: "Remove the language folder",
+  fragment: "Ignore fragment",
+  lowercase: "Ignore upper and lower case",
+  variants: "Match every size and variant",
 };
+
+const STEP_HINT: Record<Step["kind"], string> = {
+  before: "M46234-NEW → M46234",
+  after: "shop/M46234 → M46234",
+  remove: "Anywhere in the value. Use * for “anything”, like -*",
+  suffix: "M46234_PART → M46234",
+  replace: "neverfull_mm → neverfull-mm",
+  params: "Drops ?utm_source=… and similar. Keep the ones that carry the product.",
+  locale: "/fra-fr/products/… → /products/…",
+  fragment: "Ignores text after the pound sign (#) in the URL",
+  lowercase: "ABC-12 matches abc-12",
+  variants: "M40995 matches M40995-38, M40995-40…",
+};
+
+/** The step that does what a suggested fix does. */
+function stepForFix(c: CleanupId): Step {
+  if (c === "dropLocale") return newStep("locale");
+  if (c === "dropQuery") return newStep("params");
+  if (c === "lowercase") return newStep("lowercase");
+  return { id: stepSeq++, kind: "before", sep: "-" };
+}
+
+/** "Remove text": a pattern where * is any text, or a regular expression. Undefined when the regex is invalid. */
+function removeRegex(s: { text: string; regex?: boolean }): RegExp | undefined {
+  if (!s.regex) return removePattern(s.text);
+  try {
+    return new RegExp(s.text, "g");
+  } catch {
+    return undefined;
+  }
+}
+
+const removePattern = (text: string) =>
+  new RegExp(text.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/?&]*"), "g");
 
 const isUrlKey = (k?: { path: string }) => !!k && /location|url/i.test(k.path);
 
 const show = (s: string) => (s === " " ? "space" : `“${s}”`);
 function stepText(s: Step) {
-  if (s.kind === "before") return `keep the part before ${show(s.sep)}`;
-  if (s.kind === "suffix") return `remove ${show(s.suffix)} at the end`;
-  if (s.kind === "replace") return `replace ${show(s.from)} with ${show(s.to)}`;
-  return "match every size and variant of a product";
+  switch (s.kind) {
+    case "before":
+      return `keep the part before ${show(s.sep)}`;
+    case "after":
+      return `keep the part after ${show(s.sep)}`;
+    case "remove":
+      return s.text ? (s.regex ? `remove text matching /${s.text}/` : `remove ${show(s.text)}`) : "remove text";
+    case "fragment":
+      return "ignore fragment";
+    case "suffix":
+      return `remove ${show(s.suffix)} at the end`;
+    case "replace":
+      return `replace ${show(s.from)} with ${show(s.to)}`;
+    case "params":
+      return s.keep.trim() ? `remove URL parameters, keep ${s.keep.trim()}` : "remove URL parameters";
+    case "locale":
+      return "remove the language folder";
+    case "lowercase":
+      return "ignore upper and lower case";
+    default:
+      return "match every size and variant";
+  }
 }
 
 /** The rule the matcher actually runs, once URL parameters and custom steps are applied. */
@@ -155,6 +231,16 @@ function effectiveRule(e: EventSetup, rule: Rule, x: Extras): Rule {
   for (const s of x.steps) {
     if (s.kind === "before" && s.sep === "-") c.add("beforeDash");
     if (s.kind === "suffix" && s.suffix.startsWith("-")) c.add("beforeDash");
+    if (s.kind === "remove" && s.text.startsWith("-")) c.add("beforeDash");
+    if (s.kind === "remove" && s.text.startsWith("?")) c.add("dropQuery");
+    if (s.kind === "remove" && /^\/[a-z*]+-[a-z*]+\/?$/.test(s.text)) c.add("dropLocale");
+    if (s.kind === "remove" && s.regex && /\[a-z\]\{[23](,3)?\}-\[a-z\]\{2\}/.test(s.text)) c.add("dropLocale");
+    if (s.kind === "remove" && s.regex && /^\\?\?|\\\?/.test(s.text)) c.add("dropQuery");
+    if (s.kind === "remove" && s.regex && /^-/.test(s.text)) c.add("beforeDash");
+    if (s.kind === "before" && s.sep === "?") c.add("dropQuery");
+    if (s.kind === "params") c.add("dropQuery");
+    if (s.kind === "locale") c.add("dropLocale");
+    if (s.kind === "lowercase") c.add("lowercase");
   }
   let field = rule.field;
   if (x.steps.some((s) => s.kind === "variants")) {
@@ -185,11 +271,26 @@ function transform(value: string, rule: Rule, x: Extras) {
   let v = stripParams(value, x.params);
   if (rule.cleanups.includes("dropLocale")) v = v.replace(/\/[a-z]{2,3}-[a-z]{2}\//, "/");
   if (rule.cleanups.includes("beforeDash")) v = v.split("-")[0];
+  const has = (k: Step["kind"]) => x.steps.some((s) => s.kind === k);
+  if (has("fragment")) v = v.split("#")[0];
+  for (const s of x.steps) {
+    if (s.kind === "params") {
+      const keep = s.keep.split(/[ ,]+/).filter(Boolean);
+      v = keep.length ? stripParams(v, { on: true, mode: "allExcept", ignore: [], keep }) : v.split("?")[0];
+    }
+  }
+  if (has("locale")) v = v.replace(/\/[a-z]{2,3}-[a-z]{2}\//, "/");
   for (const s of x.steps) {
     if (s.kind === "before" && s.sep) v = v.split(s.sep)[0];
+    if (s.kind === "after" && s.sep && v.includes(s.sep)) v = v.slice(v.lastIndexOf(s.sep) + s.sep.length);
+    if (s.kind === "remove" && s.text) {
+      const re = removeRegex(s);
+      if (re) v = v.replace(re, "");
+    }
     if (s.kind === "suffix" && s.suffix && v.endsWith(s.suffix)) v = v.slice(0, -s.suffix.length);
     if (s.kind === "replace" && s.from) v = v.split(s.from).join(s.to);
   }
+  if (has("lowercase")) v = v.toLowerCase();
   if (rule.cleanups.includes("lowercase")) v = v.toLowerCase();
   return v;
 }
@@ -205,6 +306,11 @@ function wingzSteps(text: string): Step[] {
   if (suffix && !/^(the|a|tracking|every)$/i.test(suffix[1])) steps.push({ id: stepSeq++, kind: "suffix", suffix: suffix[1] });
   const replace = t.match(new RegExp(`replace ${q}(.)${q} (?:with|by) ${q}(space|.)${q}`));
   if (replace) steps.push({ id: stepSeq++, kind: "replace", from: replace[1], to: replace[2] === "space" ? " " : replace[2] });
+  const after = t.match(new RegExp(`after (?:the |a |last )?${q}(\\S)${q}`));
+  if (after) steps.push({ id: stepSeq++, kind: "after", sep: after[1] });
+  if (/language|country|locale/.test(t)) steps.push(newStep("locale"));
+  if (/tracking|utm|parameter/.test(t)) steps.push(newStep("params"));
+  if (/upper|lower|case/.test(t)) steps.push(newStep("lowercase"));
   if (/size|variant|several|every colou?r/.test(t)) steps.push({ id: stepSeq++, kind: "variants" });
   return steps;
 }
@@ -1382,9 +1488,8 @@ function SentenceBuilder({
   const eff = effectiveRule(event, rule, extras);
   const rateWith = (r: Rule, x: Extras) => rateFor(event, effectiveRule(event, r, x));
 
-  const addable = (Object.keys(key?.gains ?? {}) as CleanupId[]).filter(
-    (c) => !rule.cleanups.includes(c) && !(url && c === "dropQuery")
-  );
+  const addable = (Object.keys(key?.gains ?? {}) as CleanupId[]).filter((c) => !eff.cleanups.includes(c));
+  const addStep = (st: Step) => onExtras({ ...extras, steps: [...extras.steps, st] });
   type Tip = { id: string; label: string; extra: number; apply: () => void };
   const tips: Tip[] = [];
   for (const c of addable) {
@@ -1499,37 +1604,33 @@ function SentenceBuilder({
                     <Plus aria-hidden /> Add a fix <span className="font-normal text-muted-foreground">(optional)</span>
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-72">
-                  {url && !extras.params.on && (
-                    <DropdownMenuItem
-                      onSelect={() => onExtras({ ...extras, params: { ...extras.params, on: true } })}
-                      className="flex-col items-start gap-0.5"
-                    >
-                      <span className="text-sm">Ignore URL parameters</span>
-                      <span className="text-xs text-muted-foreground">
-                        Pick which ones, like utm_* or gclid. Keep the ones that carry the product.
-                      </span>
-                    </DropdownMenuItem>
-                  )}
-                  {addable.map((c) => (
-                    <DropdownMenuItem
-                      key={c}
-                      onSelect={() => onRule({ ...rule, cleanups: [...rule.cleanups, c] })}
-                      className="flex-col items-start gap-0.5"
-                    >
-                      <span className="text-sm">{CLEANUPS[c].label}</span>
-                      <span className="text-xs text-muted-foreground">{CLEANUPS[c].detail}</span>
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
+                <DropdownMenuContent align="start" className="w-80">
                   <DropdownMenuItem onSelect={() => setCustomOpen(true)} className="flex-col items-start gap-0.5">
-                    <span className="flex items-center gap-1.5 text-sm">
-                      <Wand2 className="size-3.5" aria-hidden /> Custom rule…
+                    <span className="flex items-center gap-1.5 text-sm font-medium">
+                      <Wand2 className="size-3.5" aria-hidden /> Build your own rule
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      Keep before a separator, remove a suffix, replace a character, match variants
+                      Ignore query string, fragment or case, or any part that matches a pattern (* or regex)
                     </span>
                   </DropdownMenuItem>
+                  {addable.length > 0 && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <p className="px-2 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                        Suggested for your data
+                      </p>
+                      {addable.map((c) => (
+                        <DropdownMenuItem
+                          key={c}
+                          onSelect={() => addStep(stepForFix(c))}
+                          className="flex-col items-start gap-0.5"
+                        >
+                          <span className="text-sm">{CLEANUPS[c].label}</span>
+                          <span className="text-xs text-muted-foreground">{CLEANUPS[c].detail}</span>
+                        </DropdownMenuItem>
+                      ))}
+                    </>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -1583,13 +1684,11 @@ function SentenceBuilder({
           ...g,
           fix: !g.needs
             ? undefined
-            : g.needs === "dropQuery" && url
-              ? { apply: () => onExtras({ ...extras, params: { ...extras.params, on: true } }) }
-              : g.needs === "variantSku"
-                ? { apply: () => onRule({ ...rule, field: "variantSku" }) }
-                : g.needs in CLEANUPS
-                  ? { apply: () => onRule({ ...rule, cleanups: [...rule.cleanups, g.needs as CleanupId] }) }
-                  : undefined,
+            : g.needs === "variantSku"
+              ? { apply: () => onRule({ ...rule, field: "variantSku" }) }
+              : g.needs in CLEANUPS
+                ? { apply: () => addStep(stepForFix(g.needs as CleanupId)) }
+                : undefined,
         }));
         return (
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3">
@@ -1946,6 +2045,33 @@ function ParamsCard({
 
 /* ---------- Custom rule: describe it to Wingz, or build it step by step ---------- */
 
+/** Steps that tidy the whole value: shown as on/off settings, like the page builder's Configuration menu. */
+const CONFIG_KINDS = ["params", "fragment", "locale", "lowercase"] as const;
+type ConfigKind = (typeof CONFIG_KINDS)[number];
+const CONFIG_COPY: Record<ConfigKind, { label: string; sub: (url: boolean) => string; urlOnly: boolean }> = {
+  params: { label: "Ignore query string", sub: () => "Ignores text after the question mark (?) in the URL", urlOnly: true },
+  fragment: { label: "Ignore fragment", sub: () => "Ignores text after the pound sign (#) in the URL", urlOnly: true },
+  locale: { label: "Ignore language folder", sub: () => "Ignores folders like /fra-fr/ in the URL", urlOnly: true },
+  lowercase: {
+    label: "Case insensitive",
+    sub: (url) => `Disregards the capitalization of characters in the ${url ? "URL" : "value"}`,
+    urlOnly: false,
+  },
+};
+/** Steps listed under "More steps". */
+const OTHER_KINDS: Step["kind"][] = ["before", "after", "suffix", "replace", "variants"];
+
+/** The catalog we can test a value against: product links or IDs, from the sample events and preview products. */
+function testCatalog(event: EventSetup, url: boolean) {
+  const slug = (name: string) => name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  const named = [
+    ...event.samples.filter((x) => x.product && !x.reason).map((x) => ({ name: x.product.split(" · ")[0], value: x.value })),
+    ...PREVIEW_PRODUCTS.map((p) => ({ name: p.name, value: p.id })),
+  ];
+  if (url) return named.map((n) => ({ name: n.name, key: `louisvuitton.com/products/${slug(n.name)}` }));
+  return named.filter((n) => !n.value.includes("/")).map((n) => ({ name: n.name, key: n.value.split("-")[0] }));
+}
+
 function CustomRuleDialog({
   open,
   onOpenChange,
@@ -1967,11 +2093,16 @@ function CustomRuleDialog({
   const [prompt, setPrompt] = useState("");
   const [thinking, setThinking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const url = isUrlKey(event.keys.find((k) => k.id === rule.key));
+  const [testValue, setTestValue] = useState("");
+  const [tested, setTested] = useState<{ after: string; match?: string } | null>(null);
   useEffect(() => {
     if (open) {
       setSteps(extras.steps.length ? extras.steps : []);
       setPrompt("");
       setNote(null);
+      setTested(null);
+      setTestValue(url ? "https://louisvuitton.com/fra-fr/products/capucines-mm?utm_source=mail#reviews" : "M41112-NEW");
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1980,7 +2111,7 @@ function CustomRuleDialog({
   const current = rateFor(event, effectiveRule(event, rule, extras));
   const examples =
     event.id === "view"
-      ? ["Keep the part before “?”", "Replace “_” with “-”"]
+      ? ["Ignore tracking tags and the language folder", "Replace “_” with “-”"]
       : ["Keep the part before “-”", "Remove the suffix _PART", "Match every size of a product"];
 
   const ask = (text: string) => {
@@ -1994,36 +2125,235 @@ function CustomRuleDialog({
         setNote("Wingz couldn’t turn that into steps. Try one of the examples, or add a step yourself.");
         return;
       }
-      setSteps(made);
-      setNote(`Wingz made ${made.length} ${made.length === 1 ? "step" : "steps"}. Check the examples below before you use it.`);
+      setSteps((all) => [...all.filter((x) => !made.some((m) => m.kind === x.kind && CONFIG_KINDS.includes(x.kind as ConfigKind))), ...made]);
+      setNote(`Wingz added ${made.length} ${made.length === 1 ? "step" : "steps"}. Check the examples below before you use it.`);
     }, 900);
   };
 
   const update = (id: number, patch: Partial<Step>) =>
-    setSteps((s) => s.map((x) => (x.id === id ? ({ ...x, ...patch } as Step) : x)));
+    setSteps((all) => all.map((x) => (x.id === id ? ({ ...x, ...patch } as Step) : x)));
+  const configOn = (k: ConfigKind) => steps.find((x) => x.kind === k);
+  const setConfig = (k: ConfigKind, on: boolean) =>
+    setSteps((all) => (on ? [...all, newStep(k)] : all.filter((x) => x.kind !== k)));
+  const configs = CONFIG_KINDS.filter((k) => url || !CONFIG_COPY[k].urlOnly);
+  const patterns = steps.filter((x): x is Extract<Step, { kind: "remove" }> => x.kind === "remove");
+  const others = steps.filter((x) => OTHER_KINDS.includes(x.kind));
 
+  const validate = () => {
+    const strip = (v: string) => v.trim().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "");
+    const after = strip(transform(testValue.trim(), rule, draft));
+    const caseless = !!configOn("lowercase");
+    const hit = testCatalog(event, url).find((c) => (caseless ? c.key.toLowerCase() === after.toLowerCase() : c.key === after));
+    setTested({ after, match: hit?.name });
+  };
+
+  const section = "rounded-xl border border-border bg-background";
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Custom rule for {keyLabel}</DialogTitle>
-          <DialogDescription>
-            Change the value before we look for the product. Rules stay simple: a few steps, run in order.
-          </DialogDescription>
+          <DialogTitle>Your rule for {keyLabel}</DialogTitle>
+          <DialogDescription>Choose what to ignore before we look for the product in your catalog.</DialogDescription>
         </DialogHeader>
 
-        <div className="max-h-[60vh] space-y-6 overflow-y-auto pr-1">
+        <div className="max-h-[64vh] space-y-6 overflow-y-auto pr-1">
+          {/* Configuration */}
+          <div>
+            <div className="mb-2 flex items-baseline justify-between">
+              <p className="text-xs font-medium text-muted-foreground">Configuration</p>
+              {configs.some((k) => configOn(k)) && (
+                <button
+                  type="button"
+                  onClick={() => setSteps((all) => all.filter((x) => !CONFIG_KINDS.includes(x.kind as ConfigKind)))}
+                  className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                >
+                  Reset to default
+                </button>
+              )}
+            </div>
+            <ul className={cn(section, "divide-y divide-border")}>
+              {configs.map((k) => {
+                const st = configOn(k);
+                return (
+                  <li key={k} className="px-4 py-3">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="text-sm text-foreground">{CONFIG_COPY[k].label}</p>
+                        <p className="text-xs text-muted-foreground">{CONFIG_COPY[k].sub(url)}</p>
+                      </div>
+                      <Switch checked={!!st} onCheckedChange={(v) => setConfig(k, v)} aria-label={CONFIG_COPY[k].label} />
+                    </div>
+                    {k === "params" && st?.kind === "params" && (
+                      <div className="mt-2 flex items-center gap-2">
+                        <span className="shrink-0 text-xs text-muted-foreground">Keep these parameters</span>
+                        <Input
+                          aria-label="Parameters to keep"
+                          value={st.keep}
+                          onChange={(e) => update(st.id, { keep: e.target.value })}
+                          placeholder="Optional, e.g. variant, color"
+                          className="h-8 font-mono text-xs"
+                        />
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          {/* Patterns */}
+          <div>
+            <p className="mb-1 text-xs font-medium text-muted-foreground">Ignore text that matches a pattern</p>
+            <p className="mb-2 text-xs text-muted-foreground">
+              Use * for any text, like <span className="font-mono">/*-*/</span> or <span className="font-mono">-*</span>. Need
+              more control? Choose “Matches regex”.
+            </p>
+            <ul className="space-y-2">
+              {patterns.map((p) => {
+                const invalid = !!p.text && !removeRegex(p);
+                return (
+                  <li key={p.id}>
+                    <div className="flex items-center gap-2">
+                      <Select value={p.regex ? "regex" : "pattern"} onValueChange={(v) => update(p.id, { regex: v === "regex" })}>
+                        <SelectTrigger className="h-8 w-40 text-sm" aria-label="Match type">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="pattern">Matches pattern</SelectItem>
+                          <SelectItem value="regex">Matches regex</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Input
+                        aria-label="Pattern"
+                        aria-invalid={invalid}
+                        value={p.text}
+                        onChange={(e) => update(p.id, { text: e.target.value })}
+                        placeholder={p.regex ? "^/[a-z]{3}-[a-z]{2}" : "e.g. -NEW or /*-*/"}
+                        className={cn("h-8 flex-1 font-mono text-sm", invalid && "border-danger-fg")}
+                      />
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 text-muted-foreground"
+                        aria-label="Remove pattern"
+                        onClick={() => setSteps((all) => all.filter((x) => x.id !== p.id))}
+                      >
+                        <X />
+                      </Button>
+                    </div>
+                    {invalid && <p className="mt-1 text-xs text-danger-fg">Invalid regex</p>}
+                  </li>
+                );
+              })}
+            </ul>
+            <Button variant="outline" size="sm" className="mt-2" onClick={() => setSteps((all) => [...all, newStep("remove")])}>
+              <Plus aria-hidden /> Add a pattern
+            </Button>
+          </div>
+
+          {/* More steps */}
+          <div>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">More steps</p>
+            {others.length > 0 && (
+              <ol className="mb-2 space-y-2">
+                {others.map((st, i) => (
+                  <li key={st.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm">
+                    <span className="w-5 text-xs tabular-nums text-muted-foreground">{i + 1}</span>
+                    <Select
+                      value={st.kind}
+                      onValueChange={(k) => setSteps((all) => all.map((x) => (x.id === st.id ? { ...newStep(k as Step["kind"]), id: st.id } : x)))}
+                    >
+                      <SelectTrigger className="h-8 w-52 text-sm">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {OTHER_KINDS.map((k) => (
+                          <SelectItem key={k} value={k}>
+                            {STEP_LABEL[k]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {(st.kind === "before" || st.kind === "after") && (
+                      <Input
+                        aria-label="Separator"
+                        value={st.sep}
+                        onChange={(e) => update(st.id, { sep: e.target.value.slice(0, 3) })}
+                        className="h-8 w-16 text-center font-mono"
+                      />
+                    )}
+                    {st.kind === "suffix" && (
+                      <Input
+                        aria-label="Ending"
+                        value={st.suffix}
+                        onChange={(e) => update(st.id, { suffix: e.target.value })}
+                        className="h-8 w-32 font-mono"
+                      />
+                    )}
+                    {st.kind === "replace" && (
+                      <>
+                        <Input
+                          aria-label="Replace"
+                          value={st.from}
+                          onChange={(e) => update(st.id, { from: e.target.value.slice(0, 3) })}
+                          className="h-8 w-14 text-center font-mono"
+                        />
+                        <span className="text-muted-foreground">with</span>
+                        <Input
+                          aria-label="With"
+                          value={st.to}
+                          onChange={(e) => update(st.id, { to: e.target.value.slice(0, 3) })}
+                          placeholder="space"
+                          className="h-8 w-16 text-center font-mono"
+                        />
+                      </>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="ml-auto size-7 text-muted-foreground"
+                      aria-label="Remove step"
+                      onClick={() => setSteps((all) => all.filter((x) => x.id !== st.id))}
+                    >
+                      <X />
+                    </Button>
+                    <p className="basis-full pl-7 text-xs text-muted-foreground">{STEP_HINT[st.kind]}</p>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <Plus aria-hidden /> Add a step
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-80">
+                {OTHER_KINDS.map((k) => (
+                  <DropdownMenuItem
+                    key={k}
+                    onSelect={() => setSteps((all) => [...all, newStep(k)])}
+                    className="flex-col items-start gap-0.5"
+                  >
+                    <span className="text-sm">{STEP_LABEL[k]}</span>
+                    <span className="text-xs text-muted-foreground">{STEP_HINT[k]}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+
           {/* Wingz */}
           <div className="rounded-xl border border-border bg-muted/40 p-4">
             <p className="mb-2 flex items-center gap-1.5 text-sm font-medium text-foreground">
-              <Sparkles className="size-3.5" aria-hidden /> Describe it to Wingz
+              <Sparkles className="size-3.5" aria-hidden /> Or describe it to Wingz
             </p>
             <div className="flex gap-2">
               <Textarea
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 rows={2}
-                placeholder="e.g. keep the part before “-”, or match every size of a product"
+                placeholder="e.g. ignore tracking tags, or keep the part before “-”"
                 className="min-h-0 resize-none bg-background text-sm"
               />
               <Button className="self-end" onClick={() => ask(prompt)} disabled={!prompt.trim() || thinking}>
@@ -2046,100 +2376,45 @@ function CustomRuleDialog({
             {note && <p className="mt-2 text-xs text-muted-foreground">{note}</p>}
           </div>
 
-          {/* Steps */}
+          {/* Test a value */}
           <div>
-            <p className="mb-2 text-xs font-medium text-muted-foreground">Steps</p>
-            <ol className="space-y-2">
-              {steps.map((s, i) => (
-                <li key={s.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm">
-                  <span className="w-5 text-xs tabular-nums text-muted-foreground">{i + 1}</span>
-                  <Select
-                    value={s.kind}
-                    onValueChange={(k) => setSteps((all) => all.map((x) => (x.id === s.id ? { ...newStep(k as Step["kind"]), id: s.id } : x)))}
-                  >
-                    <SelectTrigger className="h-8 w-52 text-sm">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(Object.keys(STEP_LABEL) as Step["kind"][]).map((k) => (
-                        <SelectItem key={k} value={k}>
-                          {STEP_LABEL[k]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {s.kind === "before" && (
-                    <Input
-                      aria-label="Separator"
-                      value={s.sep}
-                      onChange={(e) => update(s.id, { sep: e.target.value.slice(0, 3) })}
-                      className="h-8 w-16 text-center font-mono"
-                    />
-                  )}
-                  {s.kind === "suffix" && (
-                    <Input
-                      aria-label="Suffix"
-                      value={s.suffix}
-                      onChange={(e) => update(s.id, { suffix: e.target.value })}
-                      className="h-8 w-32 font-mono"
-                    />
-                  )}
-                  {s.kind === "replace" && (
-                    <>
-                      <Input
-                        aria-label="Replace"
-                        value={s.from}
-                        onChange={(e) => update(s.id, { from: e.target.value.slice(0, 3) })}
-                        className="h-8 w-14 text-center font-mono"
-                      />
-                      <span className="text-muted-foreground">with</span>
-                      <Input
-                        aria-label="With"
-                        value={s.to}
-                        onChange={(e) => update(s.id, { to: e.target.value.slice(0, 3) })}
-                        placeholder="space"
-                        className="h-8 w-16 text-center font-mono"
-                      />
-                    </>
-                  )}
-                  {s.kind === "variants" && (
-                    <span className="text-xs text-muted-foreground">M40995 matches M40995-38, M40995-40…</span>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="ml-auto size-7 text-muted-foreground"
-                    aria-label="Remove step"
-                    onClick={() => setSteps((all) => all.filter((x) => x.id !== s.id))}
-                  >
-                    <X />
-                  </Button>
-                </li>
-              ))}
-            </ol>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="mt-2">
-                  <Plus aria-hidden /> Add a step
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                {(Object.keys(STEP_LABEL) as Step["kind"][]).map((k) => (
-                  <DropdownMenuItem key={k} onSelect={() => setSteps((all) => [...all, newStep(k)])}>
-                    {STEP_LABEL[k]}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Test a {url ? "URL" : "value"}</p>
+            <div className="flex gap-2">
+              <Input
+                aria-label={`Test ${url ? "URL" : "value"}`}
+                value={testValue}
+                onChange={(e) => {
+                  setTestValue(e.target.value);
+                  setTested(null);
+                }}
+                onKeyDown={(e) => e.key === "Enter" && validate()}
+                placeholder={url ? "Enter test URL" : "Enter test value"}
+                className="h-9 flex-1 font-mono text-xs"
+              />
+              <Button variant="outline" onClick={validate} disabled={!testValue.trim()}>
+                Validate
+              </Button>
+            </div>
+            {tested && (
+              <div className="mt-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs">
+                <p className={cn("flex items-center gap-1.5 font-medium", tested.match ? "text-success-fg" : "text-warning-fg")}>
+                  {tested.match ? <CheckCircle2 className="size-3.5" aria-hidden /> : <CircleHelp className="size-3.5" aria-hidden />}
+                  {tested.match ? `Successfully matched: ${tested.match}` : "No match found"}
+                </p>
+                <p className="mt-1 text-muted-foreground">
+                  This is how it will be matched → <span className="break-all font-mono text-foreground">{tested.after || "(empty)"}</span>
+                </p>
+              </div>
+            )}
           </div>
 
-          {/* Before / after on real values + join % */}
+          {/* Before / after on real values */}
           <div>
             <div className="mb-2 flex items-baseline justify-between">
               <p className="text-xs font-medium text-muted-foreground">Before and after, on real events</p>
               <p className="text-sm">
                 <span className="text-xl font-semibold tabular-nums text-foreground">{rate}%</span>{" "}
-                <span className="text-muted-foreground">join</span>
+                <span className="text-muted-foreground">product found</span>
                 {rate !== current && (
                   <span className={cn("ml-2 text-xs", rate > current ? "text-success-fg" : "text-danger-fg")}>
                     {rate > current ? "+" : ""}
@@ -2156,7 +2431,12 @@ function CustomRuleDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={() => onUse(steps)}>Use this rule</Button>
+          <Button
+            onClick={() => onUse(steps.filter((x) => x.kind !== "remove" || (x.text && removeRegex(x))))}
+            disabled={patterns.some((p) => !!p.text && !removeRegex(p))}
+          >
+            Use this rule
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
