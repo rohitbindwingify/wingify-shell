@@ -17,6 +17,8 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CircleHelp,
   Copy,
   Eye,
@@ -27,7 +29,6 @@ import {
   Receipt,
   RefreshCw,
   RotateCcw,
-  Search,
   ShoppingCart,
   Sparkles,
   Trophy,
@@ -53,7 +54,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import {
@@ -74,6 +75,7 @@ import {
   type CleanupId,
   type EventId,
   type EventSetup,
+  type KeyOption,
   type Rule,
   type ScenarioId,
 } from "@/data/commerceEventLinking";
@@ -311,7 +313,20 @@ function Experience({
   embedded?: boolean;
 }) {
   const analytics = scenario !== "noAnalytics";
-  const events = useMemo(() => eventsFor(scenario === "detecting" ? "typical" : scenario), [scenario]);
+  const baseEvents = useMemo(() => eventsFor(scenario === "detecting" ? "typical" : scenario), [scenario]);
+  const [customKeys, setCustomKeys] = useState<Partial<Record<EventId, KeyOption[]>>>({});
+  const [customFields, setCustomFields] = useState<CustomField[]>([]);
+  const events = useMemo(
+    () =>
+      baseEvents.map((e) => ({
+        ...e,
+        keys: [...e.keys, ...(customKeys[e.id] ?? [])].map((k) => ({
+          ...k,
+          rates: { ...k.rates, ...Object.fromEntries(customFields.map((cf) => [cf.id, cf.rateFor(k)])) },
+        })),
+      })),
+    [baseEvents, customKeys, customFields]
+  );
   const [phase, setPhase] = useState<Phase>(analytics ? entry : "idle");
   const [revealed, setRevealed] = useState(entry === "review" || entry === "live" ? 3 : 0);
   const [rules, setRules] = useState<Partial<Record<EventId, Rule>>>(() =>
@@ -330,15 +345,13 @@ function Experience({
     })
   ) as Statuses;
 
-  /* Linking animation: one wire at a time, then open the first one that needs a look. */
+  /* Linking animation: one wire at a time. Rows stay closed; the user opens the one they want. */
   useEffect(() => {
     if (phase !== "linking") return;
     if (revealed >= events.length) {
       const t = setTimeout(() => {
         setPhase("review");
         onLinked?.();
-        const first = events.find((e) => !["good"].includes(statuses[e.id].state));
-        setOpen(first?.id ?? null);
       }, 600);
       return () => clearTimeout(t);
     }
@@ -356,19 +369,18 @@ function Experience({
 
   return (
     <div className={embedded ? "" : "px-12 pb-28 pt-8"}>
-      {/* Top: where this sits (the Getting started nav does the way back when embedded) */}
-      <div className={cn("flex items-center gap-3 text-sm", embedded ? "mb-1" : "mb-8")}>
-        {!embedded && (
+      {/* Top: the way back when standalone (the Getting started nav does it when embedded) */}
+      {!embedded && (
+        <div className="mb-8 flex items-center gap-3 text-sm">
           <Button variant="ghost" size="sm" className="-ml-2 text-muted-foreground" onClick={onRestart}>
             <ArrowLeft aria-hidden /> Get started
           </Button>
-        )}
-        <span className="text-muted-foreground">Unleash algorithmic power · Step 2 of 2</span>
-      </div>
+        </div>
+      )}
 
       <header className={cn("max-w-3xl", embedded ? "mb-8" : "mb-10")}>
         <h1 className={cn("font-semibold tracking-tight text-foreground", embedded ? "text-2xl" : "text-3xl")}>
-          {phase === "live" ? "Your products now have their own numbers" : "Give every Louis Vuitton product its own numbers"}
+          {phase === "live" ? "Your catalog is enriched with analytics data" : "Enrich catalog with analytics data"}
         </h1>
         {phase === "live" ? (
           <p className="mt-3 text-base leading-relaxed text-muted-foreground">
@@ -376,13 +388,16 @@ function Experience({
             {CATALOG_SIZE} of them. We re-check every day.
           </p>
         ) : (
-          <KnowGap events={events} />
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            We connect shopper activity to your catalog, so each product shows how shoppers engage with it.
+          </p>
         )}
       </header>
 
-      <div className={cn("grid items-start", embedded ? "grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_320px]" : "grid-cols-[minmax(0,1fr)_400px] gap-10")}>
+      <div className={cn("grid items-start", embedded ? "grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]" : "grid-cols-[minmax(0,1fr)_400px] gap-10")}>
         {/* ------------- Left: the wiring ------------- */}
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-4">
+          {phase !== "live" && <KnowGap events={events} />}
           {phase === "live" && <LiveBanner statuses={statuses} events={events} onReview={() => setPhase("review")} />}
 
           <section className="rounded-2xl border border-border bg-background">
@@ -440,6 +455,9 @@ function Experience({
                         onRule={(r) => setRules((x) => ({ ...x, [e.id]: r }))}
                         onEstimate={setEstimate}
                         onSkip={(v) => setSkipped((s) => ({ ...s, [e.id]: v }))}
+                        customFields={customFields}
+                        onAddKey={(k) => setCustomKeys((all) => ({ ...all, [e.id]: [...(all[e.id] ?? []), k] }))}
+                        onAddField={(cf) => setCustomFields((all) => [...all, cf])}
                       />
                     </div>
                   )}
@@ -507,33 +525,24 @@ function Experience({
         </div>
 
         {/* ------------- Right: the storefront ------------- */}
-        <aside className="space-y-3 xl:sticky xl:top-6">
+        <aside className="space-y-4 rounded-2xl border border-border bg-background p-5 xl:sticky xl:top-6">
           <div>
             <p className="text-sm font-semibold text-foreground">
-              {phase === "live" ? "Live on louisvuitton.com" : "Preview: your product page"}
+              {phase === "live" ? "Live on louisvuitton.com" : "What shoppers will see"}
             </p>
             <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
               {phase === "live"
-                ? "Shoppers now see these numbers and picks."
-                : "Grey parts appear once their numbers are linked to the product."}
+                ? "Your product pages now show these numbers and picks."
+                : "Shopper activity becomes badges, numbers and picks on your product pages."}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="shrink-0 text-xs text-muted-foreground">Product</span>
-            <Select value={String(product)} onValueChange={(v) => setProduct(Number(v))}>
-              <SelectTrigger className="h-8 bg-background text-xs" aria-label="Product to preview">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PREVIEW_PRODUCTS.map((p, i) => (
-                  <SelectItem key={p.name} value={String(i)} className="text-xs">
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <Storefront productIndex={product} visible={visible} live={phase === "live"} idle={phase === "idle"} />
+          <StorefrontPreview
+            productIndex={product}
+            onProduct={setProduct}
+            visible={visible}
+            live={phase === "live"}
+            idle={phase === "idle"}
+          />
         </aside>
       </div>
     </div>
@@ -544,32 +553,496 @@ function Experience({
 function KnowGap({ events }: { events: EventSetup[] }) {
   const n = (id: EventId) => fmt(events.find((e) => e.id === id)?.volume ?? 0);
   return (
-    <div className="mt-5 space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl border border-border bg-background px-4 py-3.5">
-          <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <CheckCircle2 className="size-3.5 text-success-fg" aria-hidden /> What we already know
-          </p>
-          <p className="mt-1.5 text-sm leading-relaxed text-foreground">
-            This month shoppers viewed products <strong className="font-semibold">{n("view")}</strong> times, added to
-            cart <strong className="font-semibold">{n("cart")}</strong> times and bought{" "}
-            <strong className="font-semibold">{n("purchase")}</strong> times.
-          </p>
-        </div>
-        <div className="rounded-xl border border-dashed border-border px-4 py-3.5">
-          <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <CircleHelp className="size-3.5" aria-hidden /> What we don’t know yet
-          </p>
-          <p className="mt-1.5 text-sm leading-relaxed text-foreground">
-            Which product they were for. We see that someone viewed a product, but not which one.
-          </p>
-        </div>
+    <div className="grid overflow-hidden rounded-2xl border border-border bg-background sm:grid-cols-2">
+      <div className="px-6 py-4">
+        <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <CheckCircle2 className="size-3.5 text-success-fg" aria-hidden /> What we already know
+        </p>
+        <p className="mt-1.5 text-sm leading-relaxed text-foreground">
+          This month shoppers viewed products <strong className="font-semibold">{n("view")}</strong> times, added to
+          cart <strong className="font-semibold">{n("cart")}</strong> times and bought{" "}
+          <strong className="font-semibold">{n("purchase")}</strong> times.
+        </p>
       </div>
-      <p className="text-sm text-muted-foreground">
-        We match every view, add-to-cart and purchase to the product it was for, so each product in your catalog gets its own numbers.
-      </p>
+      <div className="border-t border-dashed border-border bg-muted/30 px-6 py-4 sm:border-l sm:border-t-0">
+        <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <CircleHelp className="size-3.5" aria-hidden /> What we don’t know yet
+        </p>
+        <p className="mt-1.5 text-sm leading-relaxed text-foreground">
+          Which product they were for. We see that someone viewed a product, but not which one.
+        </p>
+      </div>
     </div>
   );
+}
+
+/** The same product's value in the catalog, so both examples describe one product. */
+function catalogExample(sample: string, field: CatalogField): string {
+  const fallback = CATALOG_FIELDS.find((f) => f.id === field)?.sample ?? "";
+  const isUrl = sample.includes("/");
+  const isSku = !isUrl && !sample.includes(" ");
+  if (field === "link" && isUrl) {
+    const path = sample.replace(/^https?:\/\/[^/]+/, "").replace(/[?#].*$/, "").replace(/^\/[a-z]{3}-[a-z]{2}(?=\/)/, "");
+    return `https://louisvuitton.com${path}`;
+  }
+  if (field === "id" && isSku) return sample.split("-")[0];
+  if (field === "variantSku" && isSku) return sample;
+  if (field === "name" && !isUrl) return sample.split(" | ")[0];
+  return fallback;
+}
+
+/** "Page URL" → "page URL": lowercase words, keep acronyms like URL and ID. */
+const lowerWords = (v: string) => v.replace(/\b([A-Z])(?=[a-z])/g, (c) => c.toLowerCase());
+
+/** Hover note for a highlighted part: why the event value differs from the catalog. */
+function whyDifferent(part: string): string {
+  if (/^\/[a-z]{3}-[a-z]{2}$/.test(part)) return "Language folder: the shopper was on a country site. Your catalog has one link per product.";
+  if (part.startsWith("?") || part.startsWith("&")) return "Tracking tag: added by a campaign link (email, ads). Not part of the product link.";
+  if (part.startsWith("-")) return "Extra ending added by the store, like a size or 'new' flag. Not in the catalog ID.";
+  return "Not in your catalog";
+}
+
+const shortUrl = (v: string) => v.replace(/^https?:\/\//, "");
+
+/** An example value; parts missing from `against` are highlighted. */
+function Example({
+  value,
+  against,
+  note,
+  prefix = "e.g.",
+}: {
+  value: string;
+  against?: string;
+  note?: string;
+  prefix?: string;
+}) {
+  const raw = value.split(/(?=[/?&-]| \|)/);
+  const flags = against !== undefined ? raw.map((p) => !against.includes(p)) : raw.map(() => false);
+  // Merge neighbouring parts with the same flag, so "/fra" + "-fr" reads as one "/fra-fr".
+  const parts: string[] = [];
+  const extra: boolean[] = [];
+  raw.forEach((p, i) => {
+    if (i > 0 && flags[i] === extra[extra.length - 1]) parts[parts.length - 1] += p;
+    else {
+      parts.push(p);
+      extra.push(flags[i]);
+    }
+  });
+  const anyExtra = extra.some(Boolean);
+  return (
+    <div className="mt-1.5 text-[11px] leading-snug text-muted-foreground">
+      <p className="break-all">
+        {prefix && <>{prefix} </>}
+        <span className="font-mono text-foreground">
+          {parts.map((p, i) =>
+            extra[i] ? (
+              <mark key={i} title={whyDifferent(p)} className="rounded-sm bg-warning-bg px-0.5 text-warning-fg">
+                {p}
+              </mark>
+            ) : (
+              <span key={i}>{p}</span>
+            )
+          )}
+        </span>
+      </p>
+      {anyExtra && note && <p className="mt-1">{note}</p>}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ custom properties and fields */
+
+const CUSTOM = "__custom";
+
+/** A custom property also knows how to turn a raw event value into the value we match on. */
+type CustomKey = KeyOption & { extract: (v: string) => string };
+
+/** A catalog attribute the merchant added as a match field (like a custom dimension in GA4 or Mixpanel). */
+type CustomField = {
+  id: string;
+  label: string;
+  attribute: string;
+  sample: string;
+  /** The same product's value for this attribute, given an event value. */
+  derive: (eventValue: string) => string;
+  rateFor: (k: KeyOption) => number;
+};
+
+const MODEL_CODE = /[A-Z]\d{4,5}/;
+
+/** Extra catalog attributes that can be added as match fields (dummy). */
+const CATALOG_ATTRIBUTES: CustomField[] = [
+  {
+    id: "c_model",
+    label: "Model code",
+    attribute: "c_model_code",
+    sample: "M40995",
+    derive: (v) => v.match(MODEL_CODE)?.[0] ?? "M40995",
+    rateFor: (k) => (!k.sample.includes("/") && MODEL_CODE.test(k.sample) ? Math.max(k.rates.id ?? 0, 93) : 0),
+  },
+  {
+    id: "c_gtin",
+    label: "EAN / GTIN",
+    attribute: "gtin13",
+    sample: "3400000123457",
+    derive: () => "3400000123457",
+    rateFor: (k) => (/^\d{13}$/.test(k.sample) ? 95 : 0),
+  },
+  {
+    id: "c_style",
+    label: "Style name",
+    attribute: "c_style_name",
+    sample: "Neverfull",
+    derive: (v) => v.split(/[ |]/)[0] || "Neverfull",
+    rateFor: (k) => (k.sample.includes(" | ") ? 52 : 0),
+  },
+];
+
+/** Every property we've seen in each event, like the GA4 / Mixpanel property list (dummy). */
+const EVENT_PROPERTIES: Record<EventId, { path: string; sample: string }[]> = {
+  view: [
+    { path: "page_location", sample: "https://louisvuitton.com/fra-fr/products/neverfull-mm-monogram?utm_source=mail" },
+    { path: "page_title", sample: "Neverfull MM Monogram | Louis Vuitton" },
+    { path: "page_referrer", sample: "https://www.google.com/" },
+    { path: "content_id", sample: "nvfl-M40995" },
+    { path: "lv_model (custom dimension)", sample: "M40995" },
+  ],
+  cart: [
+    { path: "items[].item_id", sample: "M41112-NEW" },
+    { path: "items[].item_variant", sample: "1A9JGG-42" },
+    { path: "items[].item_name", sample: "Speedy Bandoulière 25 Monogram" },
+    { path: "items[].item_brand", sample: "Louis Vuitton" },
+    { path: "items[].item_category", sample: "Handbags" },
+  ],
+  purchase: [
+    { path: "transaction_id", sample: "LV-884120" },
+    { path: "value", sample: "2100.00" },
+    { path: "currency", sample: "EUR" },
+  ],
+};
+
+type Take = "whole" | "after" | "before" | "pattern";
+const TAKE_LABEL: Record<Take, string> = {
+  whole: "The whole value",
+  after: "The text after…",
+  before: "The text before…",
+  pattern: "Text matching a pattern…",
+};
+
+function takeFrom(value: string, take: Take, arg: string): string {
+  if (take === "whole" || !arg) return value;
+  // No separator in the value: keep it whole, like "M41112" for "before -".
+  if (take === "after") return value.includes(arg) ? value.slice(value.lastIndexOf(arg) + arg.length) : value;
+  if (take === "before") return value.includes(arg) ? value.slice(0, value.indexOf(arg)) : value;
+  try {
+    return value.match(new RegExp(arg))?.[0] ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** How well a value of this shape tends to find products, per built-in catalog field (dummy). */
+function estimateRates(v: string): KeyOption["rates"] {
+  if (/\/products\//.test(v)) return { link: v.includes("?") ? 88 : 96 };
+  if (/^[A-Z]\d{4,5}$/.test(v)) return { id: 97, variantSku: 30 };
+  if (/^[A-Z0-9]{6}-\d+$/.test(v)) return { variantSku: 95, id: 12 };
+  if (/^[A-Z]\d{4,5}-/.test(v)) return { id: 88 };
+  if (/ /.test(v) && v !== "Louis Vuitton") return { name: v.includes("|") ? 38 : 64 };
+  return {};
+}
+
+function CustomPropertyDialog({
+  open,
+  onOpenChange,
+  event,
+  customFields,
+  onCreate,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  event: EventSetup;
+  customFields: CustomField[];
+  onCreate: (k: KeyOption) => void;
+}) {
+  const props = EVENT_PROPERTIES[event.id];
+  const [path, setPath] = useState(props[0]?.path ?? "");
+  const [take, setTake] = useState<Take>("whole");
+  const [arg, setArg] = useState("");
+  const [name, setName] = useState("");
+  const prop = props.find((p) => p.path === path) ?? props[0];
+  const result = prop ? takeFrom(prop.sample, take, arg) : "";
+  const base = estimateRates(result);
+  const draft: KeyOption = {
+    id: "draft",
+    path: "",
+    label: "",
+    sample: result,
+    rates: base,
+    gains: {},
+  };
+  const rates = { ...base, ...Object.fromEntries(customFields.map((cf) => [cf.id, cf.rateFor(draft)])) };
+  const bestField = Object.entries(rates).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))[0];
+  const fieldLabel = [...CATALOG_FIELDS, ...customFields].find((f) => f.id === bestField?.[0])?.label;
+
+  const reset = () => {
+    setPath(props[0]?.path ?? "");
+    setTake("whole");
+    setArg("");
+    setName("");
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        onOpenChange(v);
+        if (!v) reset();
+      }}
+    >
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Custom property</DialogTitle>
+          <DialogDescription>
+            Build the value from any property your analytics sends with each {event.label.toLowerCase().replace(/s$/, "")}.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-foreground">Start from this property</p>
+            <Select value={path} onValueChange={setPath}>
+              <SelectTrigger className="h-9">
+                <SelectValue>
+                  <span className="font-mono text-xs">{path}</span>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {props.map((p) => (
+                  <SelectItem key={p.path} value={p.path} className="flex-col items-start">
+                    <span className="block font-mono text-xs">{p.path}</span>
+                    <span className="block max-w-[380px] truncate text-xs text-muted-foreground">{p.sample}</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <p className="mb-1.5 text-xs font-medium text-foreground">Keep</p>
+              <Select value={take} onValueChange={(v) => setTake(v as Take)}>
+                <SelectTrigger className="h-9">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(TAKE_LABEL) as Take[]).map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {TAKE_LABEL[t]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {take !== "whole" && (
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-foreground">
+                  {take === "pattern" ? "Pattern (regex)" : "Text"}
+                </p>
+                <Input
+                  className="h-9 font-mono text-xs"
+                  value={arg}
+                  onChange={(e) => setArg(e.target.value)}
+                  placeholder={take === "pattern" ? "[A-Z]\\d{5}" : "-"}
+                />
+              </div>
+            )}
+          </div>
+
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-foreground">Name</p>
+            <Input
+              className="h-9"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={take === "whole" ? prop?.path : `Model code from ${prop?.path}`}
+            />
+          </div>
+
+          <div className="rounded-xl bg-muted/50 p-4 text-xs">
+            <p className="text-muted-foreground">Preview on a real event</p>
+            <p className="mt-1.5 break-all font-mono text-muted-foreground">{prop?.sample}</p>
+            <p className="mt-1 break-all font-mono text-foreground">
+              → {result || <span className="text-danger-fg">nothing found</span>}
+            </p>
+            <p className="mt-3 border-t border-border pt-3 text-foreground">
+              {bestField && (bestField[1] ?? 0) > 0 ? (
+                <>
+                  Would find the product for about <span className="font-semibold">{bestField[1]}%</span> of{" "}
+                  {SIGNAL[event.id].unit}, matched by {fieldLabel}.
+                </>
+              ) : (
+                <span className="text-muted-foreground">This value doesn’t match anything in your catalog yet.</span>
+              )}
+            </p>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!result}
+            onClick={() => {
+              const [t, a] = [take, arg];
+              const custom: CustomKey = {
+                id: `custom-${Date.now()}`,
+                extract: (v) => takeFrom(v, t, a),
+                path: take === "whole" ? path : `${path} → ${TAKE_LABEL[take].replace("…", "").toLowerCase()} ${arg}`,
+                label: name.trim() || (take === "whole" ? path : `Custom: ${path}`),
+                sample: result,
+                rates: base,
+                gains: {},
+              };
+              onCreate(custom);
+              onOpenChange(false);
+              reset();
+            }}
+          >
+            Create property
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CustomFieldDialog({
+  open,
+  onOpenChange,
+  eventKey,
+  taken,
+  onAdd,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  eventKey?: KeyOption;
+  taken: string[];
+  onAdd: (cf: CustomField) => void;
+}) {
+  const options = CATALOG_ATTRIBUTES.filter((a) => !taken.includes(a.id));
+  const [pick, setPick] = useState<string | undefined>(undefined);
+  const chosen = options.find((o) => o.id === pick) ?? options[0];
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Custom catalog field</DialogTitle>
+          <DialogDescription>Match on any attribute in your Louis Vuitton catalog, not just the standard ones.</DialogDescription>
+        </DialogHeader>
+
+        {options.length === 0 ? (
+          <p className="text-sm text-muted-foreground">All catalog attributes are already added.</p>
+        ) : (
+          <div role="radiogroup" aria-label="Catalog attribute" className="space-y-2">
+            {options.map((o) => {
+              const r = eventKey ? o.rateFor(eventKey) : 0;
+              const on = chosen?.id === o.id;
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setPick(o.id)}
+                  className={cn(
+                    "flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors",
+                    on ? "border-foreground bg-background" : "border-border hover:bg-muted/40"
+                  )}
+                >
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-foreground">{o.label}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      <span className="font-mono">{o.attribute}</span> · e.g. <span className="font-mono">{o.sample}</span>
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {r > 0 ? (
+                      <>
+                        links <span className="font-semibold text-foreground">{r}%</span>
+                      </>
+                    ) : (
+                      "no match with this value"
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!chosen}
+            onClick={() => {
+              if (chosen) onAdd(chosen);
+              setPick(undefined);
+              onOpenChange(false);
+            }}
+          >
+            Add field
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+
+/** Why a value in the event looks different from the catalog, in plain words. */
+const NEED_LABEL: Record<string, string> = {
+  dropLocale: "Has a language folder, like /fra-fr",
+  dropQuery: "Has tracking tags, like ?utm_source",
+  beforeDash: "Has an extra ending, like -NEW",
+  lowercase: "Upper and lower case differ",
+  variantSku: "Is a size or variant, not the product",
+};
+
+type Gap = { what: string; where: "Analytics" | "Catalog"; example: string; n: number; needs?: string };
+
+/** Groups the events we couldn't place by where the problem is, and spreads the unknown count over them. */
+function gapsFor(rows: { s: { value: string; reason?: string; needs?: string }; ok: boolean }[], unknown: number): Gap[] {
+  const groups = new Map<string, Omit<Gap, "n"> & { c: number }>();
+  for (const { s } of rows.filter((r) => !r.ok)) {
+    const notCatalog = s.reason && /catalog/i.test(s.reason);
+    const notProduct = s.reason && /not a product/i.test(s.reason);
+    const g: Omit<Gap, "n"> = notCatalog
+      ? { what: s.reason!, where: "Catalog", example: s.value }
+      : notProduct
+        ? { what: "Not a product page", where: "Analytics", example: s.value }
+        : s.reason
+          ? { what: s.reason, where: "Analytics", example: s.value }
+          : s.needs
+            ? { what: NEED_LABEL[s.needs] ?? "Looks different from the catalog", where: "Analytics", example: s.value, needs: s.needs }
+            : { what: "No product has this value", where: "Catalog", example: s.value };
+    const prev = groups.get(g.what);
+    if (prev) prev.c += 1;
+    else groups.set(g.what, { ...g, c: 1 });
+  }
+  const list = [...groups.values()];
+  const total = list.reduce((sum, g) => sum + g.c, 0);
+  let left = unknown;
+  return list
+    .sort((a, b) => b.c - a.c)
+    .map((g, i, all) => {
+      const n = i === all.length - 1 ? left : Math.round((unknown * g.c) / total);
+      left -= n;
+      return { what: g.what, where: g.where, example: g.example, needs: g.needs, n };
+    });
 }
 
 /** Connected analytics sources and their share of events (dummy). */
@@ -671,7 +1144,7 @@ function Lane({
               {fmt(event.volume)} this month · {active ? "linking to products…" : "not linked to products yet"}
             </span>
           ) : status.state === "noProductInfo" ? (
-            <span className="text-danger-fg">Can’t link yet: orders don’t list which products were bought</span>
+            <span className="text-danger-fg">Orders don’t say which products were bought</span>
           ) : status.state === "notReceived" ? (
             <span className="text-danger-fg">We don’t receive {event.label.toLowerCase()} yet</span>
           ) : status.state === "skipped" ? (
@@ -690,7 +1163,7 @@ function Lane({
       </span>
 
       {interactive && (
-        <span className="flex shrink-0 items-center gap-1 self-center whitespace-nowrap pl-2 text-sm font-medium text-foreground underline-offset-4 group-hover:underline">
+        <span className="flex w-40 shrink-0 items-center justify-end gap-1 self-center whitespace-nowrap pl-2 text-sm font-medium text-foreground underline-offset-4 group-hover:underline">
           {open
             ? "Close"
             : status?.state === "noProductInfo"
@@ -765,6 +1238,9 @@ function LaneDetail({
   onRule,
   onEstimate,
   onSkip,
+  customFields,
+  onAddKey,
+  onAddField,
 }: {
   event: EventSetup;
   status: Status;
@@ -776,6 +1252,9 @@ function LaneDetail({
   onRule: (r: Rule) => void;
   onEstimate: (v: boolean) => void;
   onSkip: (v: boolean) => void;
+  customFields: CustomField[];
+  onAddKey: (k: KeyOption) => void;
+  onAddField: (cf: CustomField) => void;
 }) {
   if (status.state === "skipped") {
     return (
@@ -830,7 +1309,19 @@ function LaneDetail({
     );
   }
   if (!rule) return null;
-  return <SentenceBuilder event={event} status={status} rule={rule} extras={extras} onRule={onRule} onExtras={onExtras} />;
+  return (
+    <SentenceBuilder
+      event={event}
+      status={status}
+      rule={rule}
+      extras={extras}
+      onRule={onRule}
+      onExtras={onExtras}
+      customFields={customFields}
+      onAddKey={onAddKey}
+      onAddField={onAddField}
+    />
+  );
 }
 
 function SentenceBuilder({
@@ -840,6 +1331,9 @@ function SentenceBuilder({
   extras,
   onRule,
   onExtras,
+  customFields,
+  onAddKey,
+  onAddField,
 }: {
   event: EventSetup;
   status: Status;
@@ -847,12 +1341,21 @@ function SentenceBuilder({
   extras: Extras;
   onRule: (r: Rule) => void;
   onExtras: (x: Extras) => void;
+  customFields: CustomField[];
+  onAddKey: (k: KeyOption) => void;
+  onAddField: (cf: CustomField) => void;
 }) {
   const [customOpen, setCustomOpen] = useState(false);
+  const [propOpen, setPropOpen] = useState(false);
+  const [fieldOpen, setFieldOpen] = useState(false);
+  const allFields = [...CATALOG_FIELDS, ...customFields];
+  const exampleFor = (sample: string, field: CatalogField) => {
+    const cf = customFields.find((c) => c.id === field);
+    return cf ? cf.derive(sample) : catalogExample(sample, field);
+  };
   const key = event.keys.find((k) => k.id === rule.key);
   const url = isUrlKey(key);
   const best = bestRule(event);
-  const sig = SIGNAL[event.id];
   const eff = effectiveRule(event, rule, extras);
   const rateWith = (r: Rule, x: Extras) => rateFor(event, effectiveRule(event, r, x));
 
@@ -889,14 +1392,18 @@ function SentenceBuilder({
     <div className="space-y-6">
       {/* The rule: value in the event → clean it up → matches in your catalog */}
       <div>
-        <p className="text-sm font-medium text-foreground">How we link them</p>
+        <p className="text-sm font-medium text-foreground">How we find the product</p>
         <p className="mb-3 mt-0.5 text-xs text-muted-foreground">
-          We take one value from each {event.label.toLowerCase().replace(/s$/, "")} and look for the product that has
-          the same value.
+          We match the <span className="font-medium text-foreground">{key ? lowerWords(key.label) : "value"}</span> of each{" "}
+          {event.label.toLowerCase().replace(/s$/, "")} to the{" "}
+          <span className="font-medium text-foreground">
+            {lowerWords(allFields.find((f) => f.id === eff.field)?.label ?? "product")}
+          </span>{" "}
+          in your catalog.
         </p>
         <div className="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-start gap-x-3 gap-y-5 rounded-xl bg-muted/50 p-4">
-          <RuleColumn label={`From each ${event.label.toLowerCase().replace(/s$/, "")}, take its`}>
-            <Select value={rule.key} onValueChange={changeKey}>
+          <RuleColumn label="Analytics">
+            <Select value={rule.key} onValueChange={(v) => (v === CUSTOM ? setPropOpen(true) : changeKey(v))}>
               <SelectTrigger className="h-9 bg-background">
                 <SelectValue>{key?.label}</SelectValue>
               </SelectTrigger>
@@ -904,25 +1411,32 @@ function SentenceBuilder({
                 {event.keys.map((k) => (
                   <SelectItem key={k.id} value={k.id}>
                     {k.label}
+                    {k.id.startsWith("custom-") && <span className="ml-1.5 text-xs text-muted-foreground">· custom</span>}
                     <span className="ml-2 text-xs text-muted-foreground">links up to {bestRateFor(event, k.id)}%</span>
                   </SelectItem>
                 ))}
+                <SelectSeparator />
+                <SelectItem value={CUSTOM}>
+                  <span className="flex items-center gap-1.5">
+                    <Plus className="size-3.5" aria-hidden /> Custom property…
+                  </span>
+                </SelectItem>
               </SelectContent>
             </Select>
-            <p className="mt-1.5 break-all text-[11px] leading-snug text-muted-foreground" title={key?.sample}>
-              e.g. <span className="font-mono">{key?.sample}</span>
-            </p>
+            {key && (
+              <Example
+                value={shortUrl(key.sample)}
+                against={shortUrl(exampleFor(key.sample, eff.field))}
+                prefix=""
+              />
+            )}
           </RuleColumn>
 
-          <span className="flex h-9 items-center justify-center self-start pt-6 text-muted-foreground" aria-hidden>
+          <span className="mt-[22px] flex h-9 items-center justify-center text-muted-foreground" aria-hidden>
             <span className="flex size-7 items-center justify-center rounded-full border border-border bg-background text-sm">=</span>
           </span>
 
-          <RuleColumn
-            label="Tidy the value first (optional)"
-            hint="Only needed when the two don’t look exactly alike, like extra tracking tags or a language folder."
-            className="order-last col-span-3"
-          >
+          <RuleColumn label="" className="order-last col-span-3">
             <div className="flex min-h-9 flex-wrap items-center gap-1.5">
               {url && extras.params.on && (
                 <Chip
@@ -958,7 +1472,7 @@ function SentenceBuilder({
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="sm" className="h-7 bg-background px-2">
-                    <Plus aria-hidden /> Add a fix
+                    <Plus aria-hidden /> Add a fix <span className="font-normal text-muted-foreground">(optional)</span>
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-72">
@@ -997,73 +1511,125 @@ function SentenceBuilder({
             </div>
           </RuleColumn>
 
-          <RuleColumn label="Find the product with the same">
-            <Select value={rule.field} onValueChange={(v) => onRule({ ...rule, field: v as CatalogField })}>
+          <RuleColumn label="Catalog">
+            <Select
+              value={rule.field}
+              onValueChange={(v) => (v === CUSTOM ? setFieldOpen(true) : onRule({ ...rule, field: v as CatalogField }))}
+            >
               <SelectTrigger className="h-9 bg-background">
-                <SelectValue>{CATALOG_FIELDS.find((f) => f.id === rule.field)?.label}</SelectValue>
+                <SelectValue>{allFields.find((f) => f.id === rule.field)?.label}</SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {CATALOG_FIELDS.map((f) => {
-                  const r = key?.rates[f.id] ?? 0;
+                {allFields.map((f) => {
+                  const r = key?.rates[f.id as CatalogField] ?? 0;
                   return (
                     <SelectItem key={f.id} value={f.id}>
                       {f.label}
+                      {"derive" in f && <span className="ml-1.5 text-xs text-muted-foreground">· custom</span>}
                       <span className="ml-2 text-xs text-muted-foreground">{r > 0 ? `links ${r}%` : "never matches"}</span>
                     </SelectItem>
                   );
                 })}
+                <SelectSeparator />
+                <SelectItem value={CUSTOM}>
+                  <span className="flex items-center gap-1.5">
+                    <Plus className="size-3.5" aria-hidden /> Custom catalog field…
+                  </span>
+                </SelectItem>
               </SelectContent>
             </Select>
-            <p className="mt-1.5 break-all text-[11px] leading-snug text-muted-foreground">
+            <div className="text-[11px] leading-snug text-muted-foreground">
               {eff.field !== rule.field ? (
                 "or any of its variant SKUs"
               ) : (
-                <>
-                  e.g. <span className="font-mono">{CATALOG_FIELDS.find((f) => f.id === rule.field)?.sample}</span>
-                </>
+                key && <Example prefix="" value={shortUrl(exampleFor(key.sample, eff.field))} />
               )}
-            </p>
+            </div>
           </RuleColumn>
         </div>
       </div>
 
-      {/* Result: what this rule gets you (the row above already shows the bar) */}
+      {/* Result: what's found, and where the unknowns come from */}
       {status.state !== "tooFew" && (() => {
         const matched = Math.round((event.volume * status.rate) / 100);
+        const unknown = event.volume - matched;
         const start = event.detected ? rateFor(event, event.detected) : 0;
         const delta = Math.round((event.volume * (status.rate - start)) / 100);
+        const gaps = gapsFor(checkSamples(event, rule, extras, customFields), unknown).map((g) => ({
+          ...g,
+          fix: !g.needs
+            ? undefined
+            : g.needs === "dropQuery" && url
+              ? { apply: () => onExtras({ ...extras, params: { ...extras.params, on: true } }) }
+              : g.needs === "variantSku"
+                ? { apply: () => onRule({ ...rule, field: "variantSku" }) }
+                : g.needs in CLEANUPS
+                  ? { apply: () => onRule({ ...rule, cleanups: [...rule.cleanups, g.needs as CleanupId] }) }
+                  : undefined,
+        }));
         return (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3">
             <div className="rounded-xl border border-border bg-background p-4">
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <CheckCircle2 className="size-3.5 text-success-fg" aria-hidden /> Product found
               </p>
-              <p className="mt-1 flex items-baseline gap-2">
-                <span className="text-2xl font-semibold tabular-nums text-foreground">{fmt(matched)}</span>
-                {delta !== 0 && (
-                  <span className={cn("text-xs font-medium", delta > 0 ? "text-success-fg" : "text-danger-fg")}>
-                    {delta > 0 ? "+" : "−"}
-                    {fmt(Math.abs(delta))} with your changes
-                  </span>
-                )}
-              </p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">{fmt(matched)}</p>
+              {delta !== 0 && (
+                <p className={cn("mt-0.5 text-xs font-medium", delta > 0 ? "text-success-fg" : "text-danger-fg")}>
+                  {delta > 0 ? "+" : "−"}
+                  {fmt(Math.abs(delta))} with your changes
+                </p>
+              )}
             </div>
+
             <div className="rounded-xl border border-dashed border-border p-4">
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <CircleHelp className="size-3.5" aria-hidden /> Product unknown
+              <p className="flex items-baseline justify-between gap-3">
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <CircleHelp className="size-3.5" aria-hidden /> Product unknown
+                </span>
+                <span className="text-2xl font-semibold tabular-nums text-foreground">{fmt(unknown)}</span>
               </p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums text-muted-foreground">
-                {fmt(event.volume - matched)}
-              </p>
+              {unknown === 0 || gaps.length === 0 ? (
+                <p className="mt-2 text-xs text-muted-foreground">Nothing left unknown.</p>
+              ) : (
+                <ul className="mt-3 divide-y divide-border border-t border-border">
+                  {gaps.map((g) => (
+                    <li key={g.what} className="flex items-center gap-3 py-2.5">
+                      <span
+                        className={cn(
+                          "w-[72px] shrink-0 rounded-full px-2 py-0.5 text-center text-[10px] font-semibold uppercase tracking-wide",
+                          g.where === "Analytics" ? "bg-muted text-foreground" : "border border-border text-muted-foreground"
+                        )}
+                      >
+                        {g.where}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm text-foreground">{g.what}</span>
+                        <code className="block truncate font-mono text-[11px] text-muted-foreground">{g.example}</code>
+                      </span>
+                      <span className="shrink-0 text-sm tabular-nums text-foreground">~{fmt(g.n)}</span>
+                      <span className="w-14 shrink-0 text-right">
+                        {g.fix ? (
+                          <Button variant="outline" size="sm" className="h-7 px-2" onClick={g.fix.apply}>
+                            Fix
+                          </Button>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground">{g.where === "Catalog" ? "Check catalog" : "Nothing to fix"}</span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
         );
       })()}
 
       {/* Ways to reach more */}
-      {(tips.length > 0 || bestIsBetter) && (
+      {bestIsBetter && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Reach more:</span>
+          <span className="text-xs text-muted-foreground">Find more products:</span>
           {bestIsBetter && best && (
             <Button
               variant="outline"
@@ -1076,11 +1642,6 @@ function SentenceBuilder({
               <Sparkles aria-hidden /> Use our best match · {best.rate}%
             </Button>
           )}
-          {tips.map((t) => (
-            <Button key={t.id} variant="outline" size="sm" onClick={t.apply}>
-              +{fmt(t.extra)} {sig.unit} · {t.label}
-            </Button>
-          ))}
         </div>
       )}
 
@@ -1102,8 +1663,36 @@ function SentenceBuilder({
       )}
 
       {/* Checked on real events: before → after → product */}
-      <SampleCheck event={event} rule={rule} extras={extras} title="Checked on real events from louisvuitton.com" />
+      <SampleCheck
+        event={event}
+        rule={rule}
+        extras={extras}
+        customFields={customFields}
+        title="Checked on real events from louisvuitton.com"
+      />
 
+      <CustomPropertyDialog
+        open={propOpen}
+        onOpenChange={setPropOpen}
+        event={event}
+        customFields={customFields}
+        onCreate={(k) => {
+          onAddKey(k);
+          const field = (Object.entries(k.rates).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))[0]?.[0] ?? rule.field) as CatalogField;
+          onRule({ key: k.id, field, cleanups: [] });
+          onExtras({ ...NO_EXTRAS, params: { ...extras.params, on: false } });
+        }}
+      />
+      <CustomFieldDialog
+        open={fieldOpen}
+        onOpenChange={setFieldOpen}
+        eventKey={key}
+        taken={customFields.map((c) => c.id)}
+        onAdd={(cf) => {
+          onAddField(cf);
+          onRule({ ...rule, field: cf.id as CatalogField });
+        }}
+      />
       <CustomRuleDialog
         open={customOpen}
         onOpenChange={setCustomOpen}
@@ -1120,9 +1709,38 @@ function SentenceBuilder({
   );
 }
 
-function SampleCheck({ event, rule, extras, title }: { event: EventSetup; rule: Rule; extras: Extras; title: string }) {
+/** Runs the real sample events through the current rule (incl. custom properties and fields). */
+function checkSamples(event: EventSetup, rule: Rule, extras: Extras, customFields: CustomField[]) {
   const eff = effectiveRule(event, rule, extras);
-  const rows = event.samples.map((s) => ({ s, ok: sampleLinks(s, eff), after: transform(s.value, rule, extras) }));
+  const extract = (event.keys.find((k) => k.id === rule.key) as Partial<CustomKey> | undefined)?.extract;
+  const cf = customFields.find((c) => c.id === eff.field);
+  const rows = event.samples.map((s) => {
+    // Custom property and/or custom catalog field: run the real value through them.
+    if (extract || cf) {
+      const after = extract ? extract(s.value) : transform(s.value, rule, extras);
+      const probe: KeyOption = { id: "probe", path: "", label: "", sample: after, rates: estimateRates(after), gains: {} };
+      const rate = cf ? cf.rateFor(probe) : (probe.rates[eff.field] ?? 0);
+      return { s, after: cf && !extract ? cf.derive(after) : after, ok: !s.reason && !!after && rate > 0 };
+    }
+    return { s, ok: sampleLinks(s, eff), after: transform(s.value, rule, extras) };
+  });
+  return rows;
+}
+
+function SampleCheck({
+  event,
+  rule,
+  extras,
+  title,
+  customFields = [],
+}: {
+  event: EventSetup;
+  rule: Rule;
+  extras: Extras;
+  title: string;
+  customFields?: CustomField[];
+}) {
+  const rows = checkSamples(event, rule, extras, customFields);
   const why = (s: (typeof rows)[number]["s"]) =>
     s.reason ??
     (s.needs === "dropQuery"
@@ -1521,21 +2139,14 @@ function CustomRuleDialog({
   );
 }
 
-function RuleColumn({
-  label,
-  hint,
-  children,
-  className,
-}: {
-  label: string;
-  hint?: string;
-  children: React.ReactNode;
-  className?: string;
-}) {
+function RuleColumn({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
   return (
     <div className={cn("min-w-0", className)}>
-      <p className="text-xs font-medium text-foreground">{label}</p>
-      <p className={cn("text-xs text-muted-foreground", hint ? "mb-2 mt-0.5" : "mb-1.5")}>{hint}</p>
+      {label && (
+        <p className="mb-1.5 h-4 text-[11px] font-semibold uppercase leading-4 tracking-wide text-muted-foreground">
+          {label}
+        </p>
+      )}
       {children}
     </div>
   );
@@ -1643,158 +2254,212 @@ function LiveBanner({
 
 /* ------------------------------------------------------------------ storefront preview */
 
-function Storefront({
+type Signal = "views" | "add-to-carts" | "purchases";
+
+function StorefrontPreview({
   productIndex,
+  onProduct,
   visible,
   live,
   idle,
 }: {
   productIndex: number;
+  onProduct: (i: number) => void;
   visible: Record<EventId, Status | undefined>;
   live: boolean;
   idle: boolean;
 }) {
+  const [enriched, setEnriched] = useState(true);
   const p = PREVIEW_PRODUCTS[productIndex];
   const others = PREVIEW_PRODUCTS.filter((_, i) => i !== productIndex);
   const views = metric(p.views, visible.view);
   const carts = metric(p.carts, visible.cart);
   const sold = metric(p.purchases, visible.purchase);
   const slug = p.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, "");
+  const on: Record<Signal, boolean> = { views: !!views, "add-to-carts": !!carts, purchases: !!sold };
+  const show = (sig: Signal) => (enriched ? on[sig] : false);
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
-      {/* Browser chrome */}
-      <div className="flex items-center gap-2 border-b border-border bg-muted/40 px-3 py-2">
-        <span className="flex gap-1" aria-hidden>
-          {[0, 1, 2].map((i) => (
-            <span key={i} className="size-2 rounded-full bg-muted-foreground/30" />
+    <div className="space-y-3">
+      {/* Controls: compare, and which product */}
+      <div className="space-y-2">
+        <div role="radiogroup" aria-label="Compare" className="grid grid-cols-2 rounded-lg bg-muted p-0.5 text-xs">
+          {[
+            { v: false, label: "Without" },
+            { v: true, label: "With enrichment" },
+          ].map((o) => (
+            <button
+              key={o.label}
+              type="button"
+              role="radio"
+              aria-checked={enriched === o.v}
+              onClick={() => setEnriched(o.v)}
+              className={cn(
+                "rounded-md px-2.5 py-1 font-medium transition-colors",
+                enriched === o.v ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {o.label}
+            </button>
           ))}
-        </span>
-        <span className="min-w-0 flex-1 truncate rounded-md bg-background px-2 py-1 font-mono text-[10px] text-muted-foreground">
-          louisvuitton.com/fra-fr/products/{slug}
-        </span>
-        <span
-          className={cn(
-            "rounded-full px-2 py-0.5 text-[10px] font-medium",
-            live ? "bg-success-bg text-success-fg" : "bg-muted text-muted-foreground"
-          )}
-        >
-          {live ? "Live" : "Preview"}
-        </span>
+        </div>
       </div>
 
-      <div className="space-y-5 p-5">
-        {/* Product hero */}
-        <div className="relative flex aspect-[16/9] items-end overflow-hidden rounded-xl bg-muted">
-          <span
-            className="pointer-events-none absolute inset-0 opacity-40"
-            style={{
-              backgroundImage:
-                "radial-gradient(circle, var(--muted-foreground) 1px, transparent 1.5px)",
-              backgroundSize: "14px 14px",
-            }}
-            aria-hidden
-          />
-          <div className="absolute left-3 top-3 flex flex-col items-start gap-1.5">
-            <Lit on={!!views} need="views" idle={idle}>
-              <span className="inline-flex items-center gap-1 rounded-full bg-background px-2.5 py-1 text-[11px] font-medium text-foreground shadow-sm">
-                <Flame className="size-3" aria-hidden /> Trending
-              </span>
-            </Lit>
-            <Lit on={!!sold} need="sales" idle={idle}>
-              <span className="inline-flex items-center gap-1 rounded-full bg-background px-2.5 py-1 text-[11px] font-medium text-foreground shadow-sm">
-                <Trophy className="size-3" aria-hidden /> Bestseller
-              </span>
-            </Lit>
-          </div>
-        </div>
-
-        <div>
-          <p className="text-base font-semibold text-foreground">{p.name}</p>
-          <p className="text-sm text-muted-foreground">€{fmt(PRICE[p.name])}</p>
-        </div>
-
-        {/* Social proof lines */}
-        <div className="space-y-2 text-sm">
-          <Lit on={!!views} need="views" idle={idle} block>
-            <p className="flex items-center gap-2 text-foreground">
-              <Eye className="size-3.5 text-muted-foreground" aria-hidden />
-              <span>
-                <strong className="font-semibold tabular-nums">{views ? fmt(views.value) : "—"}</strong> people looked at this
-                this month
-              </span>
-            </p>
-          </Lit>
-          <Lit on={!!sold} need="sales" idle={idle} block>
-            <p className="flex items-center gap-2 text-foreground">
-              <Receipt className="size-3.5 text-muted-foreground" aria-hidden />
-              <span>
-                <strong className="font-semibold tabular-nums">
-                  {sold ? `${sold.estimated ? "~" : ""}${fmt(sold.value)}` : "—"}
-                </strong>{" "}
-                sold this month{sold?.estimated && <span className="text-muted-foreground"> · estimated</span>}
-              </span>
-            </p>
-          </Lit>
-        </div>
-
-        {/* Bought together */}
-        <Lit on={!!carts} need="add-to-carts" idle={idle} block>
-          <div>
-            <p className="mb-2 text-xs font-medium text-muted-foreground">Often added to cart together</p>
-            <div className="grid grid-cols-2 gap-2">
-              {others.map((o) => (
-                <div key={o.name} className="rounded-lg border border-border p-2">
-                  <div className="mb-2 h-14 rounded-md bg-muted" aria-hidden />
-                  <p className="truncate text-xs font-medium text-foreground">{o.name}</p>
-                  <p className="text-[11px] text-muted-foreground">€{fmt(PRICE[o.name])}</p>
-                </div>
+      {/* The page, on a soft stage */}
+      <div className="-mx-1 rounded-xl bg-muted p-3">
+        <div className="overflow-hidden rounded-lg border border-border bg-background shadow-sm">
+          {/* Browser chrome */}
+          <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+            <span className="flex gap-1" aria-hidden>
+              {[0, 1, 2].map((i) => (
+                <span key={i} className="size-2 rounded-full bg-muted-foreground/25" />
               ))}
-            </div>
+            </span>
+            <span className="min-w-0 flex-1 truncate rounded-md bg-muted/60 px-2 py-1 font-mono text-[10px] text-muted-foreground">
+              louisvuitton.com/products/{slug}
+            </span>
+            {live && <span className="rounded-full bg-success-bg px-2 py-0.5 text-[10px] font-medium text-success-fg">Live</span>}
           </div>
-        </Lit>
 
-        {/* Search */}
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-4">
-          <Search className="size-3.5 text-muted-foreground" aria-hidden />
-          <span className="mr-1 text-xs text-muted-foreground">Search sorts by</span>
-          <Lit on={!!views} need="views" idle={idle}>
-            <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-foreground">Popularity</span>
-          </Lit>
-          <Lit on={!!sold} need="sales" idle={idle}>
-            <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-foreground">Best selling</span>
-          </Lit>
+          <div className="space-y-4 p-4">
+            {/* Product photo with badges */}
+            <div className="relative overflow-hidden rounded-lg bg-muted/40">
+              <img src={p.image} alt={p.name} className="mx-auto aspect-[4/3] w-full object-contain p-4" />
+              {[
+                { dir: -1, Icon: ChevronLeft, label: "Previous product", side: "left-2" },
+                { dir: 1, Icon: ChevronRight, label: "Next product", side: "right-2" },
+              ].map(({ dir, Icon, label, side }) => (
+                <Button
+                  key={label}
+                  variant="outline"
+                  size="icon"
+                  aria-label={label}
+                  className={cn("absolute top-1/2 size-7 -translate-y-1/2 rounded-full bg-background/90 shadow-sm", side)}
+                  onClick={() => onProduct((productIndex + dir + PREVIEW_PRODUCTS.length) % PREVIEW_PRODUCTS.length)}
+                >
+                  <Icon className="size-3.5" aria-hidden />
+                </Button>
+              ))}
+              <div className="absolute left-2.5 top-2.5 flex flex-col items-start gap-1.5">
+                {show("views") && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-foreground px-2.5 py-1 text-[11px] font-medium text-background">
+                    <Flame className="size-3" aria-hidden /> Trending
+                  </span>
+                )}
+                {show("purchases") && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-background px-2.5 py-1 text-[11px] font-medium text-foreground shadow-sm">
+                    <Trophy className="size-3" aria-hidden /> Bestseller
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <p className="text-[15px] font-semibold text-foreground">{p.name}</p>
+              <p className="text-sm text-muted-foreground">€{fmt(PRICE[p.name])}</p>
+            </div>
+
+            {enriched ? (
+              <>
+                <div className="space-y-1.5">
+                  <Enriched on={on.views} from="views" idle={idle}>
+                    <Eye className="size-3.5 text-muted-foreground" aria-hidden />
+                    <span>
+                      <strong className="font-semibold tabular-nums">{views ? fmt(views.value) : "—"}</strong> views this month
+                    </span>
+                  </Enriched>
+                  <Enriched on={on.purchases} from="purchases" idle={idle}>
+                    <Receipt className="size-3.5 text-muted-foreground" aria-hidden />
+                    <span>
+                      <strong className="font-semibold tabular-nums">
+                        {sold ? `${sold.estimated ? "~" : ""}${fmt(sold.value)}` : "—"}
+                      </strong>{" "}
+                      sold{sold?.estimated && <span className="text-muted-foreground"> · estimated</span>}
+                    </span>
+                  </Enriched>
+                </div>
+
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="text-xs font-medium text-foreground">Bought together</p>
+                    <SourceTag on={on["add-to-carts"]} from="add-to-carts" />
+                  </div>
+                  {on["add-to-carts"] ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      {others.map((o) => (
+                        <div key={o.name} className="rounded-lg border border-border p-2">
+                          <div className="mb-1.5 rounded-md bg-muted/40">
+                            <img src={o.image} alt="" className="mx-auto h-16 w-full object-contain p-1.5" />
+                          </div>
+                          <p className="truncate text-xs font-medium text-foreground">{o.name}</p>
+                          <p className="text-[11px] text-muted-foreground">€{fmt(PRICE[o.name])}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <Waiting from="add-to-carts" idle={idle} />
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs leading-relaxed text-muted-foreground">
+                Without enrichment, your product page shows only what’s in your catalog: photo, name and price.
+              </p>
+            )}
+          </div>
         </div>
+      </div>
+
+      {/* Legend: which events power the page right now */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+        <span>Powered by</span>
+        {(Object.keys(on) as Signal[]).map((sig) => (
+          <span key={sig} className="inline-flex items-center gap-1">
+            <span
+              className={cn("size-1.5 rounded-full", on[sig] ? "bg-success-solid" : "border border-muted-foreground/60")}
+              aria-hidden
+            />
+            <span className={on[sig] ? "text-foreground" : undefined}>{sig}</span>
+          </span>
+        ))}
       </div>
     </div>
   );
 }
 
-/** Wraps a storefront element: lit when its signal reaches products, dimmed and labelled when not. */
-function Lit({
+/** A line on the product page that comes from one event; shows where it comes from, or what it waits for. */
+function Enriched({
   on,
-  need,
+  from,
   idle,
-  block,
   children,
 }: {
   on: boolean;
-  need: string;
+  from: Signal;
   idle: boolean;
-  block?: boolean;
   children: React.ReactNode;
 }) {
-  const Tag = block ? "div" : "span";
+  if (!on) return <Waiting from={from} idle={idle} />;
   return (
-    <Tag
-      className={cn(
-        "relative transition-all duration-700",
-        block ? "block" : "inline-flex",
-        !on && "opacity-35 grayscale"
-      )}
-      title={on ? undefined : idle ? "Lights up once linked" : `Needs ${need} linked to products`}
-    >
-      {children}
-    </Tag>
+    <div className="flex items-center justify-between gap-2 text-sm text-foreground">
+      <span className="flex min-w-0 items-center gap-2">{children}</span>
+      <SourceTag on from={from} />
+    </div>
+  );
+}
+
+function SourceTag({ on, from }: { on: boolean; from: Signal }) {
+  if (!on) return null;
+  return (
+    <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">from {from}</span>
+  );
+}
+
+function Waiting({ from, idle }: { from: Signal; idle: boolean }) {
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-dashed border-border px-2.5 py-1.5 text-xs text-muted-foreground">
+      <Link2Off className="size-3.5 shrink-0" aria-hidden />
+      {idle ? `Appears once ${from} are linked` : `Waiting for ${from} to be linked`}
+    </div>
   );
 }

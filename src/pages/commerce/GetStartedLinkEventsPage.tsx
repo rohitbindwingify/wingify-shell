@@ -209,6 +209,11 @@ const VERSIONS: { id: FlowVersion; label: string; note: string }[] = [
   { id: "v1", label: "V1 · Original", note: "Per-event cards, the very first version" },
 ];
 
+/** Prototype-only: flip on to compare V1–V4 again. Hidden for now; V4 is the one. */
+const SHOW_VERSION_SWITCHER = false;
+/** Prototype-only: flip on to switch dummy-data use cases. Hidden; it read as a product step. */
+const SHOW_USE_CASE = false;
+
 export default function GetStartedLinkEventsPage() {
   const [version, setVersion] = useState<FlowVersion>("v4");
   return (
@@ -216,6 +221,7 @@ export default function GetStartedLinkEventsPage() {
       {version === "v1" ? <LinkEventsV1 /> : <FixListFlow key={version} mode={version} />}
 
       {/* Prototype-only: compare flow versions. Sits under the Use case pill. */}
+      {SHOW_VERSION_SWITCHER && (
       <div className="fixed bottom-5 right-5 z-50 flex items-center gap-1 rounded-full border border-border bg-popover py-1 pl-4 pr-1 text-popover-foreground shadow-lg">
         <span className="text-xs text-muted-foreground">Version</span>
         <Select value={version} onValueChange={(v) => setVersion(v as FlowVersion)}>
@@ -232,6 +238,7 @@ export default function GetStartedLinkEventsPage() {
           </SelectContent>
         </Select>
       </div>
+      )}
     </>
   );
 }
@@ -240,9 +247,26 @@ function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
   const merged = mode === "v3";
   const [run, setRun] = useState(0);
   const [scenario, setScenario] = useState<ScenarioId>("typical");
-  /** null = the Get started overview. */
-  const [selected, setSelected] = useState<string | null>(null);
+  /** V4 has no overview: the checklist is the map, and we open straight on the next step. */
+  const noOverview = mode === "v4";
+  /** null = the Get started overview (V2/V3 only). */
+  const [selected, setSelected] = useState<string | null>(noOverview ? ENRICH_STEP : null);
   const [phase, setPhase] = useState<EnrichPhase>("intro");
+  const nextUp = phase === "done" ? NEXT_STEP : ENRICH_STEP;
+  const home = () => setSelected(noOverview ? nextUp : null);
+  const top = useRef<HTMLDivElement>(null);
+  /* A new step starts at the top of the page. */
+  useEffect(() => {
+    top.current?.scrollIntoView({ block: "start" });
+  }, [selected]);
+  /** "Do this later": move on to the next unfinished step in the checklist. */
+  const later = () => {
+    const other = buildGroups(scenario !== "noAnalytics", phase === "done")
+      .slice(1)
+      .flatMap((g) => g.steps)
+      .find((st) => !st.done && st.label !== ENRICH_STEP);
+    setSelected(noOverview ? (other?.label ?? ENRICH_STEP) : null);
+  };
   const [summary, setSummary] = useState<DoneSummary>([]);
 
   const analyticsConnected = scenario !== "noAnalytics";
@@ -256,8 +280,8 @@ function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
   };
 
   return (
-    <div className="grid grid-cols-[300px_minmax(0,1fr)] gap-10 px-10 pb-24 pt-8">
-      <StepsList groups={groups} selected={selected} onSelect={setSelected} onHome={() => setSelected(null)} />
+    <div ref={top} className="grid scroll-mt-16 grid-cols-[300px_minmax(0,1fr)] gap-10 px-10 pb-24 pt-8">
+      <StepsList groups={groups} selected={selected} onSelect={setSelected} onHome={home} />
 
       <div className={cn("min-w-0", mode !== "v4" && "max-w-[880px]")}>
         {selected === null ? (
@@ -269,7 +293,7 @@ function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
               scenario,
               entry:
                 phase === "intro" || phase === "detecting" ? "linking" : phase === "done" ? "live" : "review",
-              onBack: () => setSelected(null),
+              onBack: later,
               onLinked: () => setPhase("results"),
               onLive: () => setPhase("done"),
             }}
@@ -320,17 +344,27 @@ function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
                 summary={summary}
                 onNext={() => setSelected(NEXT_STEP)}
                 onReview={() => setPhase("results")}
-                onHome={() => setSelected(null)}
+                onHome={home}
               />
             )}
           </>
         ) : (
-          <OtherStep label={selected} onHome={() => setSelected(null)} />
+          <OtherStep
+            label={selected}
+            onHome={home}
+            backLabel={noOverview ? `Go to next step: ${nextUp}` : "Back to Get started"}
+          />
         )}
       </div>
 
       {/* Prototype-only: jump to a use case. Floats bottom-right like the guide dock. */}
-      <div className="fixed bottom-[68px] right-5 z-50 flex items-center gap-1 rounded-full border border-border bg-popover py-1 pl-4 pr-1 text-popover-foreground shadow-lg">
+      {SHOW_USE_CASE && (
+      <div
+        className={cn(
+          "fixed right-5 z-50 flex items-center gap-1 rounded-full border border-border bg-popover py-1 pl-4 pr-1 text-popover-foreground shadow-lg",
+          SHOW_VERSION_SWITCHER ? "bottom-[68px]" : "bottom-5"
+        )}
+      >
         <span className="text-xs text-muted-foreground">Use case</span>
         <Select value={scenario} onValueChange={(v) => changeScenario(v as ScenarioId)}>
           <SelectTrigger className="h-8 w-44 rounded-full border-0 bg-transparent text-xs shadow-none">
@@ -346,6 +380,7 @@ function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
           </SelectContent>
         </Select>
       </div>
+      )}
     </div>
   );
 }
@@ -671,12 +706,12 @@ function EnrichDone({
 
 /* ---------- Steps outside this prototype ---------- */
 
-function OtherStep({ label, onHome }: { label: string; onHome: () => void }) {
+function OtherStep({ label, onHome, backLabel }: { label: string; onHome: () => void; backLabel: string }) {
   return (
     <div>
       <h1 className="text-2xl font-semibold tracking-tight text-foreground">{label}</h1>
       <Button variant="ghost" className="mt-4 -ml-3" onClick={onHome}>
-        Back to Get started
+        {backLabel}
       </Button>
     </div>
   );
