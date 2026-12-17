@@ -108,7 +108,7 @@ const viewKeys: KeyOption[] = [
     label: "Page URL",
     sample: "https://louisvuitton.com/fra-fr/products/neverfull-mm-monogram?utm_source=mail",
     rates: { link: 98, name: 0, id: 0, variantSku: 0 },
-    gains: { dropQuery: 1 },
+    gains: { dropQuery: 1, dropLocale: 1 },
   },
   {
     id: "page_path",
@@ -286,8 +286,9 @@ Example (GA4): purchase → items: [{ item_id: "M40995", quantity: 1, price: 210
 
 Once it's live, Wingify will detect it automatically within a day.`;
 
+/** Products shown in the storefront preview. Images are placeholders from public/commerce/products. */
 export const PREVIEW_PRODUCTS = [
-  { name: "Neverfull MM Monogram", views: 1284, carts: 312, purchases: 96, revenue: 201600 },
-  { name: "Speedy Bandoulière 25", views: 902, carts: 240, purchases: 71, revenue: 156200 },
-  { name: "Capucines MM", views: 655, carts: 118, purchases: 40, revenue: 236000 },
+  { name: "LV Trainer Sneaker", image: "/commerce/products/sports-sneakers.webp", views: 1284, carts: 312, purchases: 96, revenue: 123840 },
+  { name: "Millionaire Sunglasses", image: "/commerce/products/black-sun-glasses.webp", views: 902, carts: 240, purchases: 71, revenue: 48990 },
+  { name: "Tambour Watch", image: "/commerce/products/brown-leather-belt-watch.webp", views: 655, carts: 118, purchases: 40, revenue: 276000 },
 ];
