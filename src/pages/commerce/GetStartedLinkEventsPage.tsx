@@ -401,7 +401,7 @@ function StepsList({
   return (
     <nav
       aria-label="Getting started"
-      className="sticky top-6 self-start rounded-2xl border border-border bg-background px-5 py-6"
+      className="sticky top-6 max-h-[calc(100vh-6.5rem)] self-start overflow-y-auto rounded-2xl border border-border bg-background px-5 py-6"
     >
       <button
         type="button"
