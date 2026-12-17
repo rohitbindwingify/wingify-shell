@@ -17,8 +17,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   CircleHelp,
   Copy,
   Eye,
@@ -29,7 +27,6 @@ import {
   Receipt,
   RefreshCw,
   RotateCcw,
-  Search,
   ShoppingCart,
   Sparkles,
   Trophy,
@@ -54,6 +51,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -66,6 +65,7 @@ import {
   MIN_EVENTS,
   OK_RATE,
   PREVIEW_PRODUCTS,
+  type PreviewProduct,
   SCENARIOS,
   TECH_MESSAGE,
   bestRule,
@@ -395,7 +395,7 @@ function Experience({
         )}
       </header>
 
-      <div className={cn("grid items-stretch", embedded ? "grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]" : "grid-cols-[minmax(0,1fr)_400px] gap-10")}>
+      <div className={cn("grid items-start", embedded ? "grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]" : "grid-cols-[minmax(0,1fr)_400px] gap-10")}>
         {/* ------------- Left: the wiring ------------- */}
         <div className="flex min-w-0 flex-col gap-4">
           {phase !== "live" && <KnowGap events={events} />}
@@ -526,17 +526,17 @@ function Experience({
         </div>
 
         {/* ------------- Right: the storefront ------------- */}
-        {/* Wrapper stretches to the left column; the card inside fills it, capped to the screen so it can stick. */}
-        <div>
-        <aside className="sticky top-6 flex h-full max-h-[calc(100vh-6.5rem)] flex-col gap-3 overflow-y-auto rounded-2xl border border-border bg-background p-4">
+        {/* Each column keeps its own height; the preview sticks while the left side scrolls. */}
+        <div className="sticky top-6 self-start">
+        <aside className="flex max-h-[calc(100vh-6.5rem)] flex-col gap-3 overflow-y-auto rounded-2xl border border-border bg-background p-4">
           <div>
             <p className="text-sm font-semibold text-foreground">
               {phase === "live" ? "Live on louisvuitton.com" : "How your product page changes"}
             </p>
             <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
               {phase === "live"
-                ? "Your products now show badges, recommendations and a better spot in search."
-                : "Linked products get badges, recommendations and a better spot in search."}
+                ? "Your products now show labels like Trending, how many people viewed them, and what’s often bought with them."
+                : "Each product can show labels like Trending, how many people viewed it, and what’s often bought with it."}
             </p>
           </div>
           <StorefrontPreview
@@ -608,17 +608,28 @@ function whyDifferent(part: string): string {
 
 const shortUrl = (v: string) => v.replace(/^https?:\/\//, "");
 
+/** Which fix takes care of a highlighted part, if any. */
+function fixFor(part: string): CleanupId | undefined {
+  if (/^\/[a-z]{2,3}-[a-z]{2}$/.test(part)) return "dropLocale";
+  if (part.startsWith("?") || part.startsWith("&")) return "dropQuery";
+  if (part.startsWith("-")) return "beforeDash";
+  return undefined;
+}
+
 /** An example value; parts missing from `against` are highlighted. */
 function Example({
   value,
   against,
   note,
   prefix = "e.g.",
+  fixes = [],
 }: {
   value: string;
   against?: string;
   note?: string;
   prefix?: string;
+  /** Fixes already added: parts they take care of show as ignored, not as a problem. */
+  fixes?: CleanupId[];
 }) {
   const raw = value.split(/(?=[/?&-]| \|)/);
   const flags = against !== undefined ? raw.map((p) => !against.includes(p)) : raw.map(() => false);
@@ -639,7 +650,15 @@ function Example({
         {prefix && <>{prefix} </>}
         <span className="font-mono text-foreground">
           {parts.map((p, i) =>
-            extra[i] ? (
+            extra[i] && fixFor(p) && fixes.includes(fixFor(p)!) ? (
+              <span
+                key={i}
+                title={`Ignored by your fix: ${CLEANUPS[fixFor(p)!].label}`}
+                className="text-muted-foreground/60 line-through decoration-muted-foreground/60"
+              >
+                {p}
+              </span>
+            ) : extra[i] ? (
               <mark key={i} title={whyDifferent(p)} className="rounded-sm bg-warning-bg px-0.5 text-warning-fg">
                 {p}
               </mark>
@@ -1432,6 +1451,7 @@ function SentenceBuilder({
                 value={shortUrl(key.sample)}
                 against={shortUrl(exampleFor(key.sample, eff.field))}
                 prefix=""
+                fixes={eff.cleanups}
               />
             )}
           </RuleColumn>
@@ -2260,6 +2280,34 @@ function LiveBanner({
 
 type Signal = "views" | "add-to-carts" | "purchases";
 
+type Check =
+  | { kind: "linked"; value: number; estimated: boolean }
+  | { kind: "missing"; reason: string; sample?: string }
+  | { kind: "pending" };
+
+/** How one product's views, add-to-carts and purchases link, given the event-level statuses. */
+function checkProduct(p: PreviewProduct, visible: Record<EventId, Status | undefined>): Record<Signal, Check> {
+  const one = (raw: number, s: Status | undefined, miss?: { sample: string; reason: string }): Check => {
+    if (!s) return { kind: "pending" };
+    if (s.state === "noProductInfo") return { kind: "missing", reason: "Orders don’t say which products were bought" };
+    if (s.state === "notReceived") return { kind: "missing", reason: "Not tracked yet" };
+    if (miss) return { kind: "missing", reason: miss.reason, sample: miss.sample };
+    const m = metric(raw, s);
+    return m ? { kind: "linked", value: m.value, estimated: m.estimated } : { kind: "pending" };
+  };
+  return {
+    views: one(p.views, visible.view, p.notLinked?.views),
+    "add-to-carts": one(p.carts, visible.cart, p.notLinked?.carts),
+    purchases: one(p.purchases, visible.purchase),
+  };
+}
+
+const SIGNAL_ROWS: { sig: Signal; label: string; Icon: typeof Eye }[] = [
+  { sig: "views", label: "Views", Icon: Eye },
+  { sig: "add-to-carts", label: "Add-to-carts", Icon: ShoppingCart },
+  { sig: "purchases", label: "Purchases", Icon: Receipt },
+];
+
 function StorefrontPreview({
   productIndex,
   onProduct,
@@ -2274,40 +2322,83 @@ function StorefrontPreview({
   idle: boolean;
 }) {
   const [enriched, setEnriched] = useState(true);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const p = PREVIEW_PRODUCTS[productIndex];
   const others = PREVIEW_PRODUCTS.filter((_, i) => i !== productIndex);
-  const views = metric(p.views, visible.view);
-  const carts = metric(p.carts, visible.cart);
-  const sold = metric(p.purchases, visible.purchase);
   const slug = p.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, "");
-  const viewsMiss = p.viewsNotLinked;
-  const on: Record<Signal, boolean> = { views: !!views && !viewsMiss, "add-to-carts": !!carts, purchases: !!sold };
+  const check = checkProduct(p, visible);
+  const on: Record<Signal, boolean> = {
+    views: check.views.kind === "linked",
+    "add-to-carts": check["add-to-carts"].kind === "linked",
+    purchases: check.purchases.kind === "linked",
+  };
+  const views = check.views.kind === "linked" ? check.views : undefined;
+  const sold = check.purchases.kind === "linked" ? check.purchases : undefined;
+  const carted = check["add-to-carts"].kind === "linked" ? check["add-to-carts"] : undefined;
   const show = (sig: Signal) => (enriched ? on[sig] : false);
+  const noteFor = (sig: Signal) => {
+    const c = check[sig];
+    if (c.kind !== "missing" || !c.sample) return undefined;
+    return { text: `${SIGNAL_ROWS.find((r) => r.sig === sig)!.label} not linked for this product`, why: c.reason, sample: c.sample };
+  };
 
   return (
     <div className="flex flex-1 flex-col gap-3">
-      {/* Controls: compare, and which product */}
-      <div className="space-y-2">
-        <div role="radiogroup" aria-label="Compare" className="grid grid-cols-2 rounded-lg bg-muted p-0.5 text-xs">
-          {[
-            { v: false, label: "Without" },
-            { v: true, label: "With enrichment" },
-          ].map((o) => (
-            <button
-              key={o.label}
-              type="button"
-              role="radio"
-              aria-checked={enriched === o.v}
-              onClick={() => setEnriched(o.v)}
-              className={cn(
-                "rounded-md px-2.5 py-1 font-medium transition-colors",
-                enriched === o.v ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
+      {/* Tester: pick any product */}
+      <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+        <PopoverTrigger asChild>
+          <Button variant="outline" className="h-9 w-full justify-start gap-2 bg-background px-2.5 text-left font-normal">
+            <img src={p.image} alt="" className="size-6 shrink-0 rounded bg-muted/40 object-contain" />
+            <span className="min-w-0 flex-1 truncate text-sm text-foreground">{p.name}</span>
+            <span className="font-mono text-[11px] text-muted-foreground">{p.id}</span>
+            <ChevronDown className="size-4 text-muted-foreground" aria-hidden />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
+          <Command>
+            <CommandInput placeholder="Search by name, ID or link" />
+            <CommandList>
+              <CommandEmpty>No product matches. Try a name, ID or link.</CommandEmpty>
+              {PREVIEW_PRODUCTS.map((x, i) => (
+                <CommandItem
+                  key={x.id}
+                  value={`${x.name} ${x.id} /products/${x.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+                  onSelect={() => {
+                    onProduct(i);
+                    setPickerOpen(false);
+                  }}
+                  className="gap-2"
+                >
+                  <img src={x.image} alt="" className="size-6 shrink-0 rounded bg-muted/40 object-contain" />
+                  <span className="min-w-0 flex-1 truncate">{x.name}</span>
+                  <span className="font-mono text-[11px] text-muted-foreground">{x.id}</span>
+                </CommandItem>
+              ))}
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+
+      {/* Compare */}
+      <div role="radiogroup" aria-label="Compare" className="grid grid-cols-2 rounded-lg bg-muted p-0.5 text-xs">
+        {[
+          { v: false, label: "Without" },
+          { v: true, label: "With enrichment" },
+        ].map((o) => (
+          <button
+            key={o.label}
+            type="button"
+            role="radio"
+            aria-checked={enriched === o.v}
+            onClick={() => setEnriched(o.v)}
+            className={cn(
+              "rounded-md px-2.5 py-1 font-medium transition-colors",
+              enriched === o.v ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {o.label}
+          </button>
+        ))}
       </div>
 
       {/* The page, on a soft stage */}
@@ -2327,24 +2418,8 @@ function StorefrontPreview({
           </div>
 
           <div className="space-y-3 p-3">
-            {/* Product photo with badges */}
             <div className="relative overflow-hidden rounded-lg bg-muted/40">
               <img src={p.image} alt={p.name} className="mx-auto aspect-[16/9] w-full object-contain p-3" />
-              {[
-                { dir: -1, Icon: ChevronLeft, label: "Previous product", side: "left-2" },
-                { dir: 1, Icon: ChevronRight, label: "Next product", side: "right-2" },
-              ].map(({ dir, Icon, label, side }) => (
-                <Button
-                  key={label}
-                  variant="outline"
-                  size="icon"
-                  aria-label={label}
-                  className={cn("absolute top-1/2 size-7 -translate-y-1/2 rounded-full bg-background/90 shadow-sm", side)}
-                  onClick={() => onProduct((productIndex + dir + PREVIEW_PRODUCTS.length) % PREVIEW_PRODUCTS.length)}
-                >
-                  <Icon className="size-3.5" aria-hidden />
-                </Button>
-              ))}
               <div className="absolute left-2.5 top-2.5 flex flex-col items-start gap-1.5">
                 {show("views") && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-foreground px-2.5 py-1 text-[11px] font-medium text-background">
@@ -2367,25 +2442,25 @@ function StorefrontPreview({
             {enriched ? (
               <>
                 <div className="space-y-1.5">
-                  {viewsMiss && !idle ? (
-                    <div className="rounded-lg border border-dashed border-danger-fg/40 bg-danger-bg/40 px-2.5 py-1.5 text-xs">
-                      <p className="flex items-center gap-1.5 font-medium text-danger-fg">
-                        <Link2Off className="size-3.5 shrink-0" aria-hidden /> Views not linked for this product
-                      </p>
-                      <p className="mt-0.5 text-muted-foreground" title={viewsMiss.sample}>
-                        {viewsMiss.reason}
-                      </p>
-                    </div>
-                  ) : (
-                  <Enriched on={on.views} from="views" idle={idle}>
-                    <Search className="size-3.5 text-muted-foreground" aria-hidden />
-                    <span>Ranks higher in search</span>
-                  </Enriched>
-                  )}
-                  <Enriched on={on.purchases} from="purchases" idle={idle}>
-                    <Trophy className="size-3.5 text-muted-foreground" aria-hidden />
+                  <Enriched on={on.views} from="views" idle={idle} note={noteFor("views")}>
+                    <Eye className="size-3.5 text-muted-foreground" aria-hidden />
                     <span>
-                      Listed in Best sellers{sold?.estimated && <span className="text-muted-foreground"> · estimated</span>}
+                      <strong className="font-semibold tabular-nums">{views ? fmt(views.value) : "—"}</strong> people viewed this
+                    </span>
+                  </Enriched>
+                  <Enriched on={on["add-to-carts"]} from="add-to-carts" idle={idle} note={noteFor("add-to-carts")}>
+                    <ShoppingCart className="size-3.5 text-muted-foreground" aria-hidden />
+                    <span>
+                      <strong className="font-semibold tabular-nums">{carted ? fmt(carted.value) : "—"}</strong> added to cart
+                    </span>
+                  </Enriched>
+                  <Enriched on={on.purchases} from="purchases" idle={idle} note={noteFor("purchases")}>
+                    <Receipt className="size-3.5 text-muted-foreground" aria-hidden />
+                    <span>
+                      <strong className="font-semibold tabular-nums">
+                        {sold ? `${sold.estimated ? "~" : ""}${fmt(sold.value)}` : "—"}
+                      </strong>{" "}
+                      sold this month{sold?.estimated && <span className="text-muted-foreground"> · estimated</span>}
                     </span>
                   </Enriched>
                 </div>
@@ -2398,7 +2473,7 @@ function StorefrontPreview({
                   {on["add-to-carts"] ? (
                     <div className="grid grid-cols-2 gap-2">
                       {others.slice(0, 2).map((o) => (
-                        <div key={o.name} className="rounded-lg border border-border p-2">
+                        <div key={o.id} className="rounded-lg border border-border p-2">
                           <div className="mb-1.5 rounded-md bg-muted/40">
                             <img src={o.image} alt="" className="mx-auto h-10 w-full object-contain p-1" />
                           </div>
@@ -2414,25 +2489,11 @@ function StorefrontPreview({
               </>
             ) : (
               <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs leading-relaxed text-muted-foreground">
-                Without enrichment, your product page shows only what’s in your catalog: photo, name and price.
+                Without enrichment, we only know what’s in your catalog for this product: photo, name and price.
               </p>
             )}
           </div>
         </div>
-      </div>
-
-      {/* Legend: which events power the page right now */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-        <span>Powered by</span>
-        {(Object.keys(on) as Signal[]).map((sig) => (
-          <span key={sig} className="inline-flex items-center gap-1">
-            <span
-              className={cn("size-1.5 rounded-full", on[sig] ? "bg-success-solid" : "border border-muted-foreground/60")}
-              aria-hidden
-            />
-            <span className={on[sig] ? "text-foreground" : undefined}>{sig}</span>
-          </span>
-        ))}
       </div>
     </div>
   );
@@ -2443,14 +2504,17 @@ function Enriched({
   on,
   from,
   idle,
+  note,
   children,
 }: {
   on: boolean;
   from: Signal;
   idle: boolean;
+  /** Overrides the waiting text, e.g. when this one product didn't link. */
+  note?: Note;
   children: React.ReactNode;
 }) {
-  if (!on) return <Waiting from={from} idle={idle} />;
+  if (!on) return <Waiting from={from} idle={idle} note={note} />;
   return (
     <div className="flex items-center justify-between gap-2 text-sm text-foreground">
       <span className="flex min-w-0 items-center gap-2">{children}</span>
@@ -2466,11 +2530,21 @@ function SourceTag({ on, from }: { on: boolean; from: Signal }) {
   );
 }
 
-function Waiting({ from, idle }: { from: Signal; idle: boolean }) {
+type Note = { text: string; why: string; sample?: string };
+
+function Waiting({ from, idle, note }: { from: Signal; idle: boolean; note?: Note }) {
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-dashed border-border px-2.5 py-1.5 text-xs text-muted-foreground">
-      <Link2Off className="size-3.5 shrink-0" aria-hidden />
-      {idle ? `Appears once ${from} are linked` : `Waiting for ${from} to be linked`}
+    <div className="flex items-start gap-2 rounded-lg border border-dashed border-border px-2.5 py-1.5 text-xs text-muted-foreground">
+      <Link2Off className="mt-px size-3.5 shrink-0" aria-hidden />
+      <span className="min-w-0">
+        {idle ? `Appears once ${from} are linked` : (note?.text ?? `Waiting for ${from} to be linked`)}
+        {note && !idle && (
+          <span className="mt-0.5 block">
+            {note.why}
+            {note.sample && <span className="block truncate font-mono text-[10px]">{note.sample}</span>}
+          </span>
+        )}
+      </span>
     </div>
   );
 }
