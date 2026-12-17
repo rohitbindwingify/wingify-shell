@@ -1,0 +1,74 @@
+---
+description: >-
+  Challenge brief — collapsed rail hover label feels clickable (Web Personalization
+  + EyeOff). Use when asked to fix rail hover/unpin tooltip clickability, or when
+  the user says to pick up the rail hover challenge.
+globs: src/components/layout/ExpandedNav.tsx
+alwaysApply: false
+---
+
+# Challenge: Rail hover feels clickable
+
+## Problem
+
+On the **collapsed** main-nav rail, hovering a **pinnable** item (e.g. Web Personalization) opens a HoverCard that shows:
+
+1. Item label  
+2. EyeOff “hide / unpin” control  
+
+They share one elevated pill (border + shadow). That whole chip **feels like a button**, even though:
+
+- The **rail icon** is the real click target (navigate / open)
+- Only the **eye** (when present) should be a control
+
+Users hesitate: “Is this chip clickable?”
+
+## Where in code
+
+- `src/components/layout/ExpandedNav.tsx` — collapsed pinnable hover (~HoverCard with label + EyeOff)
+- Shared chrome: `tooltipContentClass` (also used for plain tooltips)
+- Unpin: `canUnpin` / `unpin(item.path)`
+
+Non-pinnable items already use a plain Tooltip (label only) — keep that pattern for names.
+
+## Design options (already explored)
+
+Interactive mockups: Cursor canvas **`rail-hover-unpin-options`**  
+(path: `~/.cursor/projects/.../canvases/rail-hover-unpin-options.canvas.tsx`)
+
+| ID | Pattern | Notes |
+| --- | --- | --- |
+| Now | Label + eye in raised pill | Current — ambiguous |
+| **A** | Name tag only on hover | Recommended base |
+| B | Flat label (no border/elevation) | Quick visual fix; still no clear hide UX |
+| C | Label first; eye after longer dwell | Balanced |
+| D | Right-click / long-press → Hide | Power-user |
+| **E** | Customize-sidebar edit mode for eyes | Clearest intentional hide |
+
+**Preferred direction (unless user picks otherwise):** **A + E** or **A + D** — hover is only a name; hide is an intentional path.
+
+## Constraints
+
+- Keep grayscale / token rules (no new hex; use semantic / chrome tokens)
+- Don’t break pin minimum / `canUnpin` rules
+- Don’t make the whole HoverCard look like a primary CTA
+- Preserve keyboard / screen-reader labels for hide (`aria-label` on unpin)
+- Match existing nav motion / density (rail stays icon-only when collapsed)
+
+## Acceptance criteria
+
+1. Hovering a collapsed pinnable item **names** it without looking like a clickable chip  
+2. Users can still **hide/unpin** via a clear, intentional control (not competing with navigate)  
+3. Non-pinnable tooltips stay label-only  
+4. No regression to expanded rail labels or More overflow unpin  
+5. Typecheck clean  
+
+## Do not
+
+- Invent a second parallel “hover button” row  
+- Rely on soft hairline hacks outside tokens  
+- Remove unpin entirely without a replacement path  
+
+## When implementing
+
+Ask which option to ship if unclear; default to **A + E**. Update or remove this rule after the challenge is done.

@@ -11,7 +11,7 @@
  * the workspace crumb gives way after it. Once the workspace has folded to its icon, the name may
  * go below half (down to a few letters) so nothing overlaps the centred tabs.
  */
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useShrinkFloor } from "@/lib/useShrinkFloor";
 import { createPortal } from "react-dom";
 import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -1023,6 +1023,37 @@ type DetailShellProps = {
 
 // Level-2 shell: renders its own chrome, outside AppLayout. Level-1 navigation
 // is revealed by dwelling on the left viewport edge (or pressing "[").
+/* Switcher "All" view: the few most recent items first, then everything else,
+ * so Recents and All are both visible without an extra tab click. */
+const SWITCHER_RECENT_LIMIT = 3;
+type SwitcherGroup<T> = { key: string; label?: string; items: T[] };
+function groupRecentFirst<T extends { id: string }>(
+  list: T[],
+  recentIds: string[],
+  allLabel: string
+): SwitcherGroup<T>[] {
+  const byId = new Map(list.map((row) => [row.id, row]));
+  const recent = recentIds
+    .map((id) => byId.get(id))
+    .filter((row): row is T => Boolean(row))
+    .slice(0, SWITCHER_RECENT_LIMIT);
+  if (recent.length === 0) return [{ key: "all", items: list }];
+  const seen = new Set(recent.map((row) => row.id));
+  const rest = list.filter((row) => !seen.has(row.id));
+  return [
+    { key: "recent", label: "Recent", items: recent },
+    ...(rest.length ? [{ key: "all", label: allLabel, items: rest }] : []),
+  ];
+}
+
+function SwitcherGroupLabel({ label }: { label: string }) {
+  return (
+    <p className="px-2.5 pb-1 pt-2 text-[11px] font-medium text-muted-foreground first:pt-1">
+      {label}
+    </p>
+  );
+}
+
 export default function DetailShell({ basePath: basePathProp, children }: DetailShellProps) {
   const { entityId } = useParams();
   const { pathname } = useLocation();
@@ -1037,11 +1068,9 @@ export default function DetailShell({ basePath: basePathProp, children }: Detail
   const [entityOpen, setEntityOpen] = useState(false);
   const [boardMenuOpen, setBoardMenuOpen] = useState(false);
   const [boardSearch, setBoardSearch] = useState("");
-  const [boardScope, setBoardScope] = useState<"all" | "recent" | "starred">("recent");
+  const [boardScope, setBoardScope] = useState<"all" | "starred">("all");
   // const [listMenuOpen, setListMenuOpen] = useState(false); // @undo — Overview/Browse switcher removed
-  const [reportScope, setReportScope] = useState<
-    "board" | "all" | "recent" | "starred"
-  >("all");
+  const [reportScope, setReportScope] = useState<"board" | "all" | "starred">("all");
   const openTimer = useRef<number | undefined>(undefined);
   const closeTimer = useRef<number | undefined>(undefined);
 
@@ -1106,28 +1135,23 @@ export default function DetailShell({ basePath: basePathProp, children }: Detail
       analyticsItem.parentBoardId === contextBoard.id
   );
   const analyticsBoards = ANALYTICS_ITEMS.filter((row) => row.kind === "board");
-  const recentBoardIds = new Set(
-    ANALYTICS_RECENT.filter((row) => row.kind === "board").map((row) => row.id)
+  const recentBoardIds = ANALYTICS_RECENT.filter((row) => row.kind === "board").map(
+    (row) => row.id
   );
   const boardSwitcherList = (() => {
     const q = boardSearch.trim().toLowerCase();
     // While searching, ignore All/Recent/Starred and match across all boards.
     let list = mapAnalyticsNameOverrides(analyticsBoards, analyticsNameOverrides);
     if (!q) {
-      list =
-        boardScope === "starred"
-          ? list.filter((b) => b.starred)
-          : boardScope === "recent"
-            ? list.filter((b) => recentBoardIds.has(b.id))
-            : list;
-      // Fall back to all boards if recent set is empty so the menu isn't blank.
-      if (boardScope === "recent" && list.length === 0) {
-        list = mapAnalyticsNameOverrides(analyticsBoards, analyticsNameOverrides);
-      }
+      if (boardScope === "starred") list = list.filter((b) => b.starred);
     }
     if (q) list = list.filter((b) => b.name.toLowerCase().includes(q));
     return list;
   })();
+  const boardSwitcherGroups: SwitcherGroup<(typeof boardSwitcherList)[number]>[] =
+    !boardSearch.trim() && boardScope === "all"
+      ? groupRecentFirst(boardSwitcherList, recentBoardIds, "All boards")
+      : [{ key: "list", items: boardSwitcherList }];
   const webCampaigns = useVisibleCampaigns();
   const personalizations = useVisiblePersonalizations();
   const recommendations = useVisibleRecommendations();
@@ -1192,8 +1216,8 @@ export default function DetailShell({ basePath: basePathProp, children }: Detail
     ? productRows.find((c) => c.id === entityId) ?? productRows[0]
     : undefined;
 
-  const recentReportIds = new Set(
-    ANALYTICS_RECENT.filter((row) => row.kind === "report").map((row) => row.id)
+  const recentReportIds = ANALYTICS_RECENT.filter((row) => row.kind === "report").map(
+    (row) => row.id
   );
   const allReports = ANALYTICS_ITEMS.filter((row) => row.kind === "report");
   const defaultReportScope = isAnalyticsBoardContext ? "board" : "all";
@@ -1211,11 +1235,6 @@ export default function DetailShell({ basePath: basePathProp, children }: Detail
             pool = analyticsBoards;
           } else if (boardScope === "starred") {
             pool = analyticsBoards.filter((row) => row.starred);
-          } else if (boardScope === "recent") {
-            const recent = analyticsBoards.filter((row) =>
-              recentBoardIds.has(row.id)
-            );
-            pool = recent.length > 0 ? recent : analyticsBoards;
           } else {
             pool = analyticsBoards;
           }
@@ -1227,9 +1246,6 @@ export default function DetailShell({ basePath: basePathProp, children }: Detail
             pool = getReportsForBoard(contextBoard.id);
           } else if (reportScope === "starred") {
             pool = allReports.filter((row) => row.starred);
-          } else if (reportScope === "recent") {
-            const recent = allReports.filter((row) => recentReportIds.has(row.id));
-            pool = recent.length > 0 ? recent : allReports;
           } else {
             pool = allReports;
           }
@@ -1327,6 +1343,17 @@ export default function DetailShell({ basePath: basePathProp, children }: Detail
                 );
               });
 
+  // Analytics switcher "All" view shows Recent first, then the rest.
+  const entityGroups: SwitcherGroup<(typeof entities)[number]>[] =
+    isAnalytics &&
+    !entitySearch.trim() &&
+    (isAnalyticsBoard ? boardScope === "all" : reportScope === "all")
+      ? groupRecentFirst(
+          entities,
+          isAnalyticsBoard ? recentBoardIds : recentReportIds,
+          isAnalyticsBoard ? "All boards" : "All reports"
+        )
+      : [{ key: "list", items: entities }];
   const selected = isAnalytics
     ? analyticsItem
       ? {
@@ -1600,7 +1627,7 @@ export default function DetailShell({ basePath: basePathProp, children }: Detail
                         setBoardMenuOpen(o);
                         if (!o) {
                           setBoardSearch("");
-                          setBoardScope("recent");
+                          setBoardScope("all");
                         }
                       }}
                     >
@@ -1645,7 +1672,6 @@ export default function DetailShell({ basePath: basePathProp, children }: Detail
                               {(
                                 [
                                   ["all", "All"],
-                                  ["recent", "Recent"],
                                   ["starred", "Starred"],
                                 ] as const
                               ).map(([value, label]) => (
@@ -1676,7 +1702,12 @@ export default function DetailShell({ basePath: basePathProp, children }: Detail
                                 No boards in this view.
                               </p>
                             ) : (
-                              boardSwitcherList.map((board) => (
+                              boardSwitcherGroups.map((group) => (
+                                <Fragment key={group.key}>
+                                {group.label ? (
+                                  <SwitcherGroupLabel label={group.label} />
+                                ) : null}
+                                {group.items.map((board) => (
                                 <button
                                   key={board.id}
                                   type="button"
@@ -1710,6 +1741,8 @@ export default function DetailShell({ basePath: basePathProp, children }: Detail
                                     />
                                   ) : null}
                                 </button>
+                                ))}
+                                </Fragment>
                               ))
                             )}
                           </div>
@@ -1864,7 +1897,6 @@ export default function DetailShell({ basePath: basePathProp, children }: Detail
                             {(
                               [
                                 ["all", "All"],
-                                ["recent", "Recent"],
                                 ["starred", "Starred"],
                               ] as const
                             ).map(([value, label]) => (
@@ -1902,12 +1934,10 @@ export default function DetailShell({ basePath: basePathProp, children }: Detail
                             ? ([
                                 ["board", "This Board"],
                                 ["all", "All Reports"],
-                                ["recent", "Recent"],
                                 ["starred", "Starred"],
                               ] as const)
                             : ([
                                 ["all", "All Reports"],
-                                ["recent", "Recent"],
                                 ["starred", "Starred"],
                               ] as const)
                           ).map(([value, label]) => (
@@ -1939,7 +1969,12 @@ export default function DetailShell({ basePath: basePathProp, children }: Detail
                             No {isAnalyticsBoard ? "boards" : "reports"} in this view.
                           </p>
                         ) : (
-                          entities.map((entity) => (
+                          entityGroups.map((group) => (
+                            <Fragment key={group.key}>
+                            {group.label ? (
+                              <SwitcherGroupLabel label={group.label} />
+                            ) : null}
+                            {group.items.map((entity) => (
                             <button
                               key={entity.id}
                               type="button"
@@ -1969,6 +2004,8 @@ export default function DetailShell({ basePath: basePathProp, children }: Detail
                                 />
                               ) : null}
                             </button>
+                            ))}
+                            </Fragment>
                           ))
                         )}
                       </div>
