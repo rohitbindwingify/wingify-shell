@@ -212,7 +212,7 @@ const VERSIONS: { id: FlowVersion; label: string; note: string }[] = [
 /** Prototype-only: flip on to compare V1–V4 again. Hidden for now; V4 is the one. */
 const SHOW_VERSION_SWITCHER = false;
 /** Prototype-only: flip on to switch dummy-data use cases. Hidden; it read as a product step. */
-const SHOW_USE_CASE = false;
+const SHOW_USE_CASE = true;
 
 export default function GetStartedLinkEventsPage() {
   const [version, setVersion] = useState<FlowVersion>("v4");
@@ -280,10 +280,11 @@ function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
   };
 
   return (
-    <div ref={top} className="grid scroll-mt-16 grid-cols-[300px_minmax(0,1fr)] gap-10 px-10 pb-24 pt-8">
+    <div ref={top} className="grid scroll-mt-16 grid-cols-[300px_minmax(0,1fr)] gap-10 px-10 pt-8">
       <StepsList groups={groups} selected={selected} onSelect={setSelected} onHome={home} />
 
-      <div className={cn("min-w-0", mode !== "v4" && "max-w-[880px]")}>
+      {/* Bottom space lives in the content column, so the sticky checklist never scrolls away with it. */}
+      <div className={cn("min-w-0 pb-24", mode !== "v4" && "max-w-[880px]")}>
         {selected === null ? (
           <Overview groups={groups} onOpen={setSelected} />
         ) : selected === ENRICH_STEP && mode === "v4" ? (
