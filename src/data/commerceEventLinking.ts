@@ -82,6 +82,7 @@ export type ScenarioId =
   | "typical"
   | "healthy"
   | "variants"
+  | "purchasesFixed"
   | "newStore"
   | "detecting"
   | "noAnalytics";
@@ -90,6 +91,7 @@ export const SCENARIOS: { id: ScenarioId; label: string; note: string }[] = [
   { id: "typical", label: "Typical store", note: "One event to improve, orders without products" },
   { id: "healthy", label: "Everything linked", note: "All events above 90%" },
   { id: "variants", label: "Carts use variant codes", note: "Add-to-carts send size codes" },
+  { id: "purchasesFixed", label: "Purchases fixed by devs", note: "Orders now send the products bought" },
   { id: "newStore", label: "New store", note: "Little data, add-to-cart not tracked" },
   { id: "detecting", label: "First detection running", note: "Right after analytics is connected" },
   { id: "noAnalytics", label: "Analytics not connected", note: "Step can’t start yet" },
@@ -176,6 +178,8 @@ export function eventsFor(scenario: ScenarioId): EventSetup[] {
   const variants = scenario === "variants";
   const healthy = scenario === "healthy";
   const newStore = scenario === "newStore";
+  /** After the dev fix: each order carries its products in items[]. */
+  const fixed = scenario === "purchasesFixed";
 
   const view: EventSetup = {
     id: "view",
@@ -215,7 +219,26 @@ export function eventsFor(scenario: ScenarioId): EventSetup[] {
     rawName: "purchase",
     powers: "Best sellers and sorting by revenue",
     volume: newStore ? 12 : 1597,
-    keys: healthy || newStore
+    keys: fixed
+      ? [
+          {
+            id: "items_id",
+            path: "items[].item_id",
+            label: "Item ID",
+            sample: "M40995",
+            rates: { id: 96, variantSku: 18, name: 0, link: 0 },
+            gains: {},
+          },
+          {
+            id: "items_name",
+            path: "items[].item_name",
+            label: "Item name",
+            sample: "Neverfull MM Monogram",
+            rates: { name: 71 },
+            gains: {},
+          },
+        ]
+      : healthy || newStore
       ? [
           {
             id: "items_id",
@@ -227,9 +250,15 @@ export function eventsFor(scenario: ScenarioId): EventSetup[] {
           },
         ]
       : [],
-    detected: healthy || newStore ? { key: "items_id", field: "id", cleanups: [] } : undefined,
-    samples:
-      healthy || newStore
+    detected: healthy || newStore || fixed ? { key: "items_id", field: "id", cleanups: [] } : undefined,
+    samples: fixed
+      ? [
+          { value: "M40995", product: "Neverfull MM Monogram" },
+          { value: "M41112", product: "Speedy Bandoulière 25" },
+          { value: "1A9JH1", product: "LV Trainer Sneaker" },
+          { value: "GIFT-CARD", product: "", reason: "Gift cards aren’t in your catalog" },
+        ]
+      : healthy || newStore
         ? [{ value: "M40995", product: "Neverfull MM Monogram" }]
         : [
             { value: "Order LV-884120", product: "", reason: "The order has a total but no product lines" },
@@ -304,7 +333,7 @@ gtag("event", "purchase", {
   items: [{ item_id: "M40995", quantity: 1, price: 2100.00 }]
 });
 
-Using Segment, Salesforce Commerce or another tool? Send the same fields in its order event (often called "Order Completed" with a products list).
+Not using a gtag snippet? Send the same fields in the purchase event your Google Analytics 4 setup uses, for example through Google Tag Manager.
 
 How to check: place a test order and confirm the purchase event lists each product's item_id. Wingify picks it up automatically within a day.`;
 
