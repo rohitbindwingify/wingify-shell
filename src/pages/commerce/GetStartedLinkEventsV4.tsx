@@ -87,7 +87,7 @@ import {
 /* ------------------------------------------------------------------ model */
 
 type Phase = "idle" | "linking" | "review" | "live";
-type State = "good" | "improve" | "low" | "tooFew" | "noProductInfo" | "estimated" | "notReceived" | "skipped";
+type State = "good" | "improve" | "low" | "tooFew" | "noProductInfo" | "estimated" | "notReceived" | "skipped" | "unset";
 type Status = { state: State; rate: number };
 type Statuses = Record<EventId, Status>;
 
@@ -327,7 +327,11 @@ function statusFor(
   const rate = rule ? rateFor(e, rule) : 0;
   if (skipped) return { state: "skipped", rate };
   if (e.volume === 0) return { state: "notReceived", rate: 0 };
-  if (e.keys.length === 0) return { state: estimate ? "estimated" : "noProductInfo", rate: 0 };
+  /* No value in the event can find a product, whatever the rule. */
+  const linkable = e.keys.some((k) => Object.values(k.rates).some((r) => (r ?? 0) > 0));
+  if (rate === 0 && !linkable) return { state: estimate ? "estimated" : "noProductInfo", rate: 0 };
+  /* Detection wasn't sure, and the user hasn't picked a match yet. */
+  if (!rule) return { state: "unset", rate: 0 };
   if (e.volume < MIN_EVENTS) return { state: "tooFew", rate };
   if (rate >= GOOD_RATE) return { state: "good", rate };
   if (rate >= OK_RATE) return { state: "improve", rate };
@@ -443,9 +447,14 @@ function Experience({
     Object.fromEntries(events.filter((e) => e.detected).map((e) => [e.id, e.detected!]))
   );
   const [extras, setExtras] = useState<Partial<Record<EventId, Extras>>>({});
+  /** "Auto-link not sure": the user shows us every match in one form. Null = regular rows. */
+  const [teachAt, setTeachAt] = useState<number | null>(scenario === "notConfident" ? 0 : null);
   const [estimate, setEstimate] = useState(false);
   const [skipped, setSkipped] = useState<Partial<Record<EventId, boolean>>>({});
-  const [open, setOpen] = useState<EventId | null>(null);
+  /** Open rows. Rows detection couldn't link start open, so the match dropdowns show upfront. */
+  const [openIds, setOpenIds] = useState<EventId[]>(() =>
+    events.filter((e) => !e.detected && e.volume > 0).map((e) => e.id)
+  );
   const [product, setProduct] = useState(0);
 
   const statuses = Object.fromEntries(
@@ -482,7 +491,7 @@ function Experience({
     setExtras({});
     setSkipped({});
     setEstimate(false);
-    setOpen(null);
+    setOpenIds([]);
     setRevealed(0);
     setPhase("linking");
   };
@@ -497,7 +506,7 @@ function Experience({
   const flowing = events.filter((e) => visible[e.id] && hasNumbers(visible[e.id]!)).length;
 
   return (
-    <div className={embedded ? "" : "px-12 pb-28 pt-8"}>
+    <div className={cn("[container-type:inline-size]", !embedded && "px-12 pb-28 pt-8")}>
       {/* Top: the way back when standalone (the Getting started nav does it when embedded) */}
       {!embedded && (
         <div className="mb-8 flex items-center gap-3 text-sm">
@@ -525,31 +534,40 @@ function Experience({
             <span className="font-medium text-foreground">{fmt(events[2].volume)}</span> times, but not which product.{" "}
             {events.every((e) => statuses[e.id].state === "good")
               ? "We matched all of them to your products in Wingify."
-              : "We matched most of them to your products in Wingify. A few need your help."}
+              : events.some((e) => statuses[e.id].state === "unset")
+                ? "We couldn’t match them to your products in Wingify on our own. Show us with one example."
+                : "We matched most of them to your products in Wingify. A few need your help."}
           </p>
         )}
         </div>
-        {analytics && phase !== "live" && (
-          <Button
-            variant="outline"
-            className="shrink-0"
-            onClick={autoDetect}
-            disabled={phase === "linking"}
-            title="Checks your latest events and picks the best matching rule for each one"
-          >
-            <RefreshCw className={cn(phase === "linking" && "animate-spin")} aria-hidden />
-            {phase === "linking" ? "Detecting…" : "Auto-detect"}
-          </Button>
-        )}
       </header>
 
-      <div className={cn("grid items-start", embedded ? "grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]" : "grid-cols-[minmax(0,1fr)_400px] gap-10")}>
+      <div className={cn("grid items-start", embedded ? "grid-cols-1 gap-6 [@container(min-width:880px)]:grid-cols-[minmax(0,1fr)_clamp(320px,30cqw,360px)]" : "grid-cols-[minmax(0,1fr)_400px] gap-10")}>
         {/* ------------- Left: the wiring ------------- */}
         <div className="flex min-w-0 flex-col gap-4">
           {phase === "live" && <LiveBanner statuses={statuses} events={events} onReview={() => setPhase("review")} />}
 
-          <section className="flex flex-1 flex-col rounded-2xl border border-border bg-background">
-            <div className="flex items-center justify-between gap-4 border-b border-border px-6 py-4 text-xs text-muted-foreground">
+          {teachAt !== null && phase !== "live" ? (
+            <MatchForm
+              events={events}
+              statuses={statuses}
+              rules={rules}
+              skipped={skipped}
+              customFields={customFields}
+              onRule={(id, r) => {
+                setRules((x) => ({ ...x, [id]: r }));
+                setSkipped((x) => ({ ...x, [id]: false }));
+              }}
+              onSkip={(id, v) => setSkipped((x) => ({ ...x, [id]: v }))}
+              onAddKey={(id, k) => setCustomKeys((all) => ({ ...all, [id]: [...(all[id] ?? []), k] }))}
+              onDone={() => {
+                setTeachAt(null);
+                setOpenIds([]);
+              }}
+            />
+          ) : (
+          <section className="flex flex-1 flex-col rounded-2xl border border-border bg-background [container-type:inline-size]">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border px-6 py-4 text-xs text-muted-foreground">
               {analytics ? (
                 <span className="flex items-center gap-1.5">
                   <span className="size-1.5 rounded-full bg-success-solid" aria-hidden />
@@ -563,7 +581,22 @@ function Experience({
                   Analytics not connected
                 </span>
               )}
-              <span className="shrink-0">Wingify catalog · {CATALOG_SIZE} products</span>
+              <span className="flex shrink-0 items-center gap-3">
+                <span>Wingify catalog · {CATALOG_SIZE} products</span>
+                {/* Re-runs detection for the whole card. Hidden when detection already wasn't sure. */}
+                {analytics && phase !== "live" && scenario !== "notConfident" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={autoDetect}
+                    disabled={phase === "linking"}
+                    title="Checks your latest events and picks the best matching rule for each one"
+                  >
+                    <RefreshCw className={cn(phase === "linking" && "animate-spin")} aria-hidden />
+                    {phase === "linking" ? "Detecting…" : "Auto-detect"}
+                  </Button>
+                )}
+              </span>
             </div>
 
             <ul className="divide-y divide-border">
@@ -576,10 +609,12 @@ function Experience({
                     active={phase === "linking" && i === revealed}
                     cta={statuses[e.id]}
                     interactive={ready}
-                    open={open === e.id && ready}
-                    onToggle={() => setOpen((o) => (o === e.id ? null : e.id))}
+                    open={openIds.includes(e.id) && ready}
+                    onToggle={() =>
+                      setOpenIds((ids) => (ids.includes(e.id) ? ids.filter((x) => x !== e.id) : [...ids, e.id]))
+                    }
                   />
-                  {open === e.id && ready && (
+                  {openIds.includes(e.id) && ready && (
                     <div className="border-t border-dashed border-border bg-muted/30 px-6 py-6">
                       <LaneDetail
                         event={e}
@@ -654,6 +689,7 @@ function Experience({
               )}
             </div>
           </section>
+          )}
         </div>
 
         {/* ------------- Right: the storefront ------------- */}
@@ -1282,6 +1318,7 @@ const QUALITY: Record<State, { label: string; hint: string; tone: BadgeTone }> =
   tooFew: { label: "Too early to tell", hint: "Not enough data yet to judge", tone: "neutral" },
   estimated: { label: "Estimated for now", hint: "Rebuilt from add-to-carts until the real fix lands", tone: "ocean" },
   skipped: { label: "Skipped", hint: "Products won’t get this number", tone: "neutral" },
+  unset: { label: "Choose a match", hint: "We couldn’t link these on our own", tone: "neutral" },
 };
 
 function QualityBadge({ state }: { state: State }) {
@@ -1315,7 +1352,6 @@ function Lane({
   onToggle: () => void;
 }) {
   const sig = SIGNAL[event.id];
-  const Icon = sig.icon;
   const broken = status && ["noProductInfo", "notReceived"].includes(status.state);
 
   const linked = status ? Math.round((event.volume * status.rate) / 100) : 0;
@@ -1326,24 +1362,15 @@ function Lane({
     <Row
       {...(interactive ? { type: "button" as const, onClick: onToggle, "aria-expanded": open } : {})}
       className={cn(
-        "group flex w-full items-start gap-4 px-6 py-5 text-left",
+        "group flex w-full flex-wrap items-start gap-x-4 gap-y-3 px-6 py-5 text-left",
         interactive && "transition-colors hover:bg-muted/40"
       )}
     >
-      <span
-        className={cn(
-          "flex size-10 shrink-0 items-center justify-center rounded-xl border transition-colors",
-          status ? "border-border bg-background" : "border-dashed border-border bg-muted/40"
-        )}
-      >
-        <Icon className="size-4 text-foreground" aria-hidden />
-      </span>
-
       <span className="min-w-0 flex-1">
         {/* Line 1: what it is · what it matches in the catalog */}
-        <span className="flex items-baseline justify-between gap-4">
+        <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <span className="min-w-0">
-            <span className="whitespace-nowrap text-[15px] font-semibold text-foreground">{event.label}</span>
+            <span className="text-[15px] font-semibold text-foreground">{event.label}</span>
           </span>
           {status && (
             <span className="flex shrink-0 items-center gap-2">
@@ -1372,6 +1399,8 @@ function Lane({
             <span className="text-danger-fg">We don’t receive {event.label.toLowerCase()} yet</span>
           ) : status.state === "skipped" ? (
             <span>Skipped</span>
+          ) : status.state === "unset" ? (
+            <span>{fmt(event.volume)} this month · not linked to products yet</span>
           ) : status.state === "estimated" ? (
             <span>About {ESTIMATE_COVERAGE}% linked, estimated from add-to-carts</span>
           ) : showCounts ? (
@@ -1386,10 +1415,12 @@ function Lane({
       </span>
 
       {interactive && (
-        <span className="flex w-40 shrink-0 items-center justify-end gap-1 self-center whitespace-nowrap pl-2 text-sm font-medium text-foreground underline-offset-4 group-hover:underline">
+        <span className="flex basis-full items-center gap-1 whitespace-nowrap text-sm font-medium text-foreground underline-offset-4 group-hover:underline [@container(min-width:520px)]:w-40 [@container(min-width:520px)]:shrink-0 [@container(min-width:520px)]:basis-auto [@container(min-width:520px)]:justify-end [@container(min-width:520px)]:self-center [@container(min-width:520px)]:pl-2">
           {open
             ? "Close"
-            : cta?.state === "noProductInfo"
+            : cta?.state === "unset"
+              ? "Choose a match"
+              : cta?.state === "noProductInfo"
               ? "Fix purchases"
               : cta?.state === "notReceived"
                 ? "See how to fix"
@@ -1507,11 +1538,28 @@ function LaneDetail({
       </div>
     );
   }
+  const builder = rule ? (
+    <SentenceBuilder
+      event={event}
+      status={status}
+      rule={rule}
+      extras={extras}
+      onRule={onRule}
+      onExtras={onExtras}
+      customFields={customFields}
+      onAddKey={onAddKey}
+      onAddField={onAddField}
+    />
+  ) : null;
+  if (status.state === "unset") return <RulePicker event={event} customFields={customFields} onRule={onRule} />;
   if (status.state === "noProductInfo" || status.state === "estimated") {
     return (
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="space-y-8">
+        {/* Try a rule first: the product may already be in the order under another property. */}
+        {builder}
+      <div className={cn("grid gap-6 md:grid-cols-2", builder && "border-t border-border pt-8")}>
         <div className="space-y-3 text-sm">
-          <p className="font-medium text-foreground">The real fix: send products with every order</p>
+          <p className="font-medium text-foreground">Still no match? Send products with every order</p>
           <p className="leading-relaxed text-muted-foreground">
             {fmt(event.volume)} orders came in with a total but no products, like{" "}
             <code className="rounded bg-muted px-1 font-mono text-xs">{event.samples[0]?.value.replace("Order ", "")}</code>. Each
@@ -1530,21 +1578,83 @@ function LaneDetail({
           </p>
         </div>
       </div>
+      </div>
     );
   }
-  if (!rule) return null;
+  return builder;
+}
+
+/** Empty match dropdowns, for events detection couldn't link. Picking both sets the rule. */
+function RulePicker({
+  event,
+  customFields,
+  onRule,
+}: {
+  event: EventSetup;
+  customFields: CustomField[];
+  onRule: (r: Rule) => void;
+}) {
+  const [key, setKey] = useState<string>();
+  const [field, setField] = useState<CatalogField>();
+  const fields = [...CATALOG_FIELDS, ...customFields];
+  const pick = (k?: string, f?: CatalogField) => {
+    setKey(k);
+    setField(f);
+    if (k && f) onRule({ key: k, field: f, cleanups: [] });
+  };
+  const keyOption = event.keys.find((k) => k.id === key);
+  const fieldOption = fields.find((f) => f.id === field);
   return (
-    <SentenceBuilder
-      event={event}
-      status={status}
-      rule={rule}
-      extras={extras}
-      onRule={onRule}
-      onExtras={onExtras}
-      customFields={customFields}
-      onAddKey={onAddKey}
-      onAddField={onAddField}
-    />
+    <div>
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-foreground">How we find the product</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Pick a value from each {event.label.toLowerCase().replace(/s$/, "")} and the catalog field it should equal.
+          </p>
+        </div>
+        <ExampleProduct />
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-start gap-x-3 rounded-xl bg-muted/50 p-4">
+        <RuleColumn label="Analytics">
+          <Select value={key} onValueChange={(v) => pick(v, field)}>
+            <SelectTrigger className="h-9 bg-background">
+              <SelectValue placeholder="Choose a value" />
+            </SelectTrigger>
+            <SelectContent>
+              {event.keys.map((k) => (
+                <SelectItem key={k.id} value={k.id}>
+                  {k.label}
+                  <span className="ml-2 font-mono text-xs text-muted-foreground">{shortUrl(k.sample)}</span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {keyOption && <Example prefix="" value={shortUrl(keyOption.sample)} />}
+        </RuleColumn>
+
+        <span className="mt-[22px] flex h-9 items-center justify-center text-muted-foreground" aria-hidden>
+          <span className="flex size-7 items-center justify-center rounded-full border border-border bg-background text-sm">=</span>
+        </span>
+
+        <RuleColumn label="Catalog">
+          <Select value={field} onValueChange={(v) => pick(key, v as CatalogField)}>
+            <SelectTrigger className="h-9 bg-background">
+              <SelectValue placeholder="Choose a field" />
+            </SelectTrigger>
+            <SelectContent>
+              {fields.map((f) => (
+                <SelectItem key={f.id} value={f.id}>
+                  {f.label}
+                  <span className="ml-2 font-mono text-xs text-muted-foreground">{shortUrl(f.sample)}</span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {fieldOption && <Example prefix="" value={shortUrl(fieldOption.sample)} />}
+        </RuleColumn>
+      </div>
+    </div>
   );
 }
 
@@ -1582,6 +1692,12 @@ function SentenceBuilder({
   const best = bestRule(event);
   const eff = effectiveRule(event, rule, extras);
   const rateWith = (r: Rule, x: Extras) => rateFor(event, effectiveRule(event, r, x));
+  /** Catalog value the event value is compared with. A key that finds nothing shows a real catalog value. */
+  const catalogSide = !key
+    ? ""
+    : Object.values(key.rates).some((r) => (r ?? 0) > 0)
+      ? exampleFor(key.sample, eff.field)
+      : (allFields.find((f) => f.id === eff.field)?.sample ?? "");
 
   const addable = (Object.keys(key?.gains ?? {}) as CleanupId[]).filter((c) => !eff.cleanups.includes(c));
   const addStep = (st: Step) => onExtras({ ...extras, steps: [...extras.steps, st] });
@@ -1615,8 +1731,10 @@ function SentenceBuilder({
     <div className="space-y-6">
       {/* The rule: value in the event → clean it up → matches in your catalog */}
       <div>
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
         <p className="text-sm font-medium text-foreground">How we find the product</p>
-        <p className="mb-3 mt-0.5 text-xs text-muted-foreground">
+        <p className="mt-0.5 text-xs text-muted-foreground">
           We match the <span className="font-medium text-foreground">{key ? lowerWords(key.label) : "value"}</span> of each{" "}
           {event.label.toLowerCase().replace(/s$/, "")} to the{" "}
           <span className="font-medium text-foreground">
@@ -1624,6 +1742,9 @@ function SentenceBuilder({
           </span>{" "}
           in your catalog.
         </p>
+        </div>
+        <ExampleProduct />
+        </div>
         <div className="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-start gap-x-3 gap-y-5 rounded-xl bg-muted/50 p-4">
           <RuleColumn label="Analytics">
             <Select value={rule.key} onValueChange={(v) => (v === CUSTOM ? setPropOpen(true) : changeKey(v))}>
@@ -1649,7 +1770,7 @@ function SentenceBuilder({
             {key && (
               <Example
                 value={shortUrl(key.sample)}
-                against={shortUrl(exampleFor(key.sample, eff.field))}
+                against={shortUrl(catalogSide)}
                 prefix=""
                 fixes={eff.cleanups}
               />
@@ -1762,7 +1883,7 @@ function SentenceBuilder({
               {eff.field !== rule.field ? (
                 "or any of its variant SKUs"
               ) : (
-                key && <Example prefix="" value={shortUrl(exampleFor(key.sample, eff.field))} />
+                key && <Example prefix="" value={shortUrl(catalogSide)} />
               )}
             </div>
           </RuleColumn>
@@ -2643,6 +2764,277 @@ function CopyButton({ text, label, primary }: { text: string; label: string; pri
 
 /* ------------------------------------------------------------------ live */
 
+/* ------------------------------------------------------------------ match by example */
+
+/** One real product, shown with how it appears in each event and in the Wingify catalog (dummy). */
+const EXAMPLE = {
+  product: PREVIEW_PRODUCTS[0],
+  price: "€1,290",
+  /** What this product's events carry, per analytics value. */
+  eventValues: {
+    page_url: "louisvuitton.com/fra-fr/products/lv-trainer-sneaker?utm_source=mail",
+    page_path: "/fra-fr/products/lv-trainer-sneaker",
+    page_title: "LV Trainer Sneaker | Louis Vuitton",
+    sku: "1A9JH1-NEW",
+    item_name: "LV Trainer Sneaker",
+    items_id: "1A9JH1",
+    items_name: "LV Trainer Sneaker",
+  } as Record<string, string>,
+  catalogValues: {
+    link: "louisvuitton.com/products/lv-trainer-sneaker",
+    id: "1A9JH1",
+    variantSku: "1A9JH1-42",
+    name: "LV Trainer Sneaker",
+  } as Record<string, string>,
+};
+
+const SHOPPER_DID: Record<EventId, string> = {
+  view: "A shopper viewed it",
+  cart: "A shopper added it to cart",
+  purchase: "A shopper bought it",
+};
+
+/**
+ * Detection wasn't sure, so the user shows us the match, all signals on one page. For each one:
+ * the value its event carries and the catalog field it equals, using one real product as the
+ * example. Each pick is tested on every event right away.
+ */
+function MatchForm({
+  events,
+  statuses,
+  rules,
+  skipped,
+  customFields,
+  onRule,
+  onSkip,
+  onAddKey,
+  onDone,
+}: {
+  events: EventSetup[];
+  statuses: Statuses;
+  rules: Partial<Record<EventId, Rule>>;
+  skipped: Partial<Record<EventId, boolean>>;
+  customFields: CustomField[];
+  onRule: (id: EventId, r: Rule) => void;
+  onSkip: (id: EventId, v: boolean) => void;
+  onAddKey: (id: EventId, k: KeyOption) => void;
+  onDone: () => void;
+}) {
+  const settled = (e: EventSetup) => !!skipped[e.id] || hasNumbers(statuses[e.id]);
+  const ready = events.filter(settled).length;
+  return (
+    <section className="flex flex-1 flex-col rounded-2xl border border-border bg-background [container-type:inline-size]">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-6 py-5">
+        <div>
+          <h2 className="text-lg font-semibold text-foreground">Which values are the same?</h2>
+          <p className="mt-1 text-sm text-muted-foreground">For each signal, pick one value on each side.</p>
+        </div>
+        <ExampleProduct />
+      </div>
+
+      <ul className="divide-y divide-border">
+        {events.map((e) => (
+          <li key={e.id}>
+            <MatchRow
+              event={e}
+              status={statuses[e.id]}
+              rule={rules[e.id]}
+              skipped={!!skipped[e.id]}
+              customFields={customFields}
+              onRule={(r) => onRule(e.id, r)}
+              onSkip={(v) => onSkip(e.id, v)}
+              onAddKey={(k) => onAddKey(e.id, k)}
+            />
+          </li>
+        ))}
+      </ul>
+
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-4 border-t border-border px-6 py-5">
+        <p className="text-sm text-muted-foreground">
+          {ready} of {events.length} done
+        </p>
+        <Button disabled={ready < events.length} onClick={onDone}>
+          See results <ArrowRight aria-hidden />
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/** The one real product the examples come from. */
+function ExampleProduct() {
+  return (
+    <div className="flex items-center gap-3">
+      <img src={EXAMPLE.product.image} alt="" className="size-10 rounded-lg bg-muted object-contain" />
+      <div className="min-w-0">
+        <p className="truncate text-sm font-medium text-foreground">{EXAMPLE.product.name}</p>
+        <p className="text-xs text-muted-foreground">In your Wingify catalog · {EXAMPLE.price}</p>
+      </div>
+    </div>
+  );
+}
+
+function MatchRow({
+  event,
+  status,
+  rule,
+  skipped,
+  customFields,
+  onRule,
+  onSkip,
+  onAddKey,
+}: {
+  event: EventSetup;
+  status: Status;
+  rule?: Rule;
+  skipped: boolean;
+  customFields: CustomField[];
+  onRule: (r: Rule) => void;
+  onSkip: (v: boolean) => void;
+  onAddKey: (k: KeyOption) => void;
+}) {
+  const [key, setKey] = useState<string | undefined>(rule?.key);
+  const [field, setField] = useState<CatalogField | undefined>(rule?.field);
+  const [propOpen, setPropOpen] = useState(false);
+  const sig = SIGNAL[event.id];
+
+  const pick = (k?: string, f?: CatalogField) => {
+    setKey(k);
+    setField(f);
+    if (k && f) onRule({ key: k, field: f, cleanups: [] });
+  };
+  const fields = [...CATALOG_FIELDS, ...customFields] as { id: string; label: string; sample: string }[];
+  const valueOf = (k: KeyOption) => shortUrl(EXAMPLE.eventValues[k.id] ?? k.sample);
+  const catalogValue = (f: { id: string; sample: string }) => shortUrl(EXAMPLE.catalogValues[f.id] ?? f.sample);
+  const keyOption = event.keys.find((k) => k.id === key);
+  const fieldOption = fields.find((f) => f.id === field);
+  const paired = !!(key && field) && status.state !== "unset" && !skipped;
+  const found = paired ? Math.round((event.volume * status.rate) / 100) : 0;
+
+  return (
+    <div className="space-y-4 px-6 py-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-[15px] font-semibold text-foreground">{event.label}</p>
+          <p className="text-xs text-muted-foreground">
+            {fmt(event.volume)} this month · {SHOPPER_DID[event.id].toLowerCase()}
+          </p>
+        </div>
+        {skipped ? (
+          <Button variant="ghost" size="sm" onClick={() => onSkip(false)}>
+            <RotateCcw aria-hidden /> Undo skip
+          </Button>
+        ) : (
+          <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onSkip(true)}>
+            Skip for now
+          </Button>
+        )}
+      </div>
+
+      {skipped ? (
+        <p className="text-sm text-muted-foreground">Skipped. Products won’t get this number.</p>
+      ) : (
+        <>
+          <div className="grid items-start gap-3 [@container(min-width:640px)]:grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)]">
+            <RuleColumn label={`From ${SOURCE.name}`}>
+              <Select value={key} onValueChange={(v) => (v === CUSTOM ? setPropOpen(true) : pick(v, field))}>
+                <SelectTrigger className="h-10" aria-label={`${event.label}: value from the event`}>
+                  <SelectValue placeholder="Choose a value">{keyOption?.label}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {event.keys.map((k) => (
+                    <SelectItem key={k.id} value={k.id} textValue={k.label}>
+                      <OptionText label={k.label} value={valueOf(k)} />
+                    </SelectItem>
+                  ))}
+                  <SelectSeparator />
+                  <SelectItem value={CUSTOM}>
+                    <span className="flex items-center gap-1.5">
+                      <Plus className="size-3.5" aria-hidden /> Another property…
+                    </span>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              {keyOption && <ChosenValue value={valueOf(keyOption)} />}
+            </RuleColumn>
+
+            <span className="hidden h-10 items-center justify-center [@container(min-width:640px)]:mt-[22px] [@container(min-width:640px)]:flex" aria-hidden>
+              <span className="flex size-7 items-center justify-center rounded-full border border-border bg-background text-sm text-muted-foreground">
+                =
+              </span>
+            </span>
+
+            <RuleColumn label="In your Wingify catalog">
+              <Select value={field} onValueChange={(v) => pick(key, v as CatalogField)}>
+                <SelectTrigger className="h-10" aria-label={`${event.label}: field in the catalog`}>
+                  <SelectValue placeholder="Choose a field">{fieldOption?.label}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {fields.map((f) => (
+                    <SelectItem key={f.id} value={f.id} textValue={f.label}>
+                      <OptionText label={f.label} value={catalogValue(f)} />
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {fieldOption && <ChosenValue value={catalogValue(fieldOption)} />}
+            </RuleColumn>
+          </div>
+
+          {paired && (
+            <div className="space-y-2 rounded-xl bg-muted/50 p-4" aria-live="polite">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-foreground">
+                  {found > 0 ? (
+                    <>
+                      Product found for <span className="font-semibold">{fmt(found)}</span> of {fmt(event.volume)} {sig.unit}
+                    </>
+                  ) : (
+                    "This pair finds no products. Try another one."
+                  )}
+                </p>
+                {found > 0 && (
+                  <span className="flex items-center gap-2">
+                    <span className="text-lg font-semibold tabular-nums text-foreground">{status.rate}%</span>
+                    <QualityBadge state={status.state} />
+                  </span>
+                )}
+              </div>
+              <Wire status={status} active={false} broken={false} />
+            </div>
+          )}
+        </>
+      )}
+
+      <CustomPropertyDialog
+        open={propOpen}
+        onOpenChange={setPropOpen}
+        event={event}
+        customFields={customFields}
+        onCreate={(k) => {
+          onAddKey(k);
+          pick(k.id, field);
+        }}
+      />
+    </div>
+  );
+}
+
+/** Dropdown option: the name, then this product's value in small mono text. */
+function OptionText({ label, value }: { label: string; value: string }) {
+  return (
+    <span className="flex min-w-0 flex-col py-0.5">
+      <span>{label}</span>
+      <span className="max-w-[320px] truncate font-mono text-xs text-muted-foreground">{value}</span>
+    </span>
+  );
+}
+
+/** The picked value, shown in full under its dropdown. */
+function ChosenValue({ value }: { value: string }) {
+  return <p className="mt-2 break-all rounded-lg bg-muted px-3 py-2 font-mono text-xs text-foreground">{value}</p>;
+}
+
 function LiveBanner({
   statuses,
   events,
@@ -2915,8 +3307,8 @@ function Enriched({
 }) {
   if (!on) return <Waiting from={from} idle={idle} note={note} />;
   return (
-    <div className="flex items-center justify-between gap-2 text-sm text-foreground">
-      <span className="flex min-w-0 items-center gap-2">{children}</span>
+    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-sm text-foreground">
+      <span className="flex items-center gap-2 whitespace-nowrap">{children}</span>
       <SourceTag on from={from} />
     </div>
   );
