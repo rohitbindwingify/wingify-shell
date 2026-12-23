@@ -56,6 +56,7 @@ import { Input } from "@/components/ui/input";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipArrow, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
@@ -540,6 +541,9 @@ function Experience({
   /** Continue unlocks only when every event, purchases included, is green (Ready to use). */
   const notReady = events.filter((e) => statuses[e.id].state !== "good");
   const canContinue = notReady.length === 0;
+  /** Event names as they read inside a sentence: "product views", "add to cart", "purchases". */
+  const inSentence: Record<EventId, string> = { view: "product views", cart: "add to cart", purchase: "purchases" };
+  const notReadyNames = notReady.map((e) => inSentence[e.id]).join(" and ");
   const goLive = () => {
     setPhase("live");
     onLive?.();
@@ -751,7 +755,7 @@ function Experience({
                   <p className="min-w-[200px] flex-1 text-sm text-muted-foreground">
                     {canContinue
                       ? `All ${events.length} ready`
-                      : `Get ${notReady.map((e) => e.label.toLowerCase()).join(" and ")} ready to ${doneLabel.toLowerCase()}`}
+                      : `Get ${notReadyNames} ready to ${doneLabel.toLowerCase()}`}
                   </p>
                   <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
                     {/* The outcome preview lives next to Next: see what changes before moving on. */}
@@ -760,13 +764,23 @@ function Experience({
                         <Eye aria-hidden /> See how your product page changes
                       </Button>
                     )}
-                    <Button
-                      onClick={goLive}
-                      disabled={!canContinue}
-                    >
-                      {doneLabel}
-                      {doneLabel === "Continue" && <ArrowRight aria-hidden />}
-                    </Button>
+                    {/* A disabled button gets no hover, so the tooltip sits on a wrapper. */}
+                    <TooltipProvider delayDuration={150}>
+                      <Tooltip open={canContinue ? false : undefined}>
+                        <TooltipTrigger asChild>
+                          <span tabIndex={canContinue ? -1 : 0} className="inline-flex rounded-md">
+                            <Button onClick={goLive} disabled={!canContinue}>
+                              {doneLabel}
+                              {doneLabel === "Continue" && <ArrowRight aria-hidden />}
+                            </Button>
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent side="top" sideOffset={8} className="max-w-64 overflow-visible border border-border bg-popover text-center text-popover-foreground shadow-lg">
+                          Fix {notReadyNames} first. Each one needs to be Ready to use.
+                          <TooltipArrow width={16} height={8} className="-mt-px fill-popover drop-shadow-sm" />
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
                   </span>
                 </>
               ) : (
