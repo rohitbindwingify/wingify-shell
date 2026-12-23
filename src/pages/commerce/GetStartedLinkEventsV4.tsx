@@ -469,6 +469,8 @@ function Experience({
   /** "Auto-link not sure": the user shows us every match in one form. Null = regular rows. */
   const [teachAt, setTeachAt] = useState<number | null>(scenario === "notConfident" ? 0 : null);
   const [estimate, setEstimate] = useState(false);
+  /** Asked on Continue when purchases aren't linked: estimate them to move on. */
+  const [askEstimate, setAskEstimate] = useState(false);
   const [skipped, setSkipped] = useState<Partial<Record<EventId, boolean>>>({});
   /** Open rows. Rows detection couldn't link start open, so the match dropdowns show upfront. */
   const [openIds, setOpenIds] = useState<EventId[]>(() =>
@@ -539,7 +541,14 @@ function Experience({
 
   /** Continue unlocks only when every row is at least "Works, could be better". Estimates don't count. */
   const usable = events.filter((e) => ["good", "improve"].includes(statuses[e.id].state)).length;
-  const canContinue = usable === events.length;
+  /** Purchases can wait: Continue asks to estimate them instead of blocking. */
+  const unlinkedPurchases = events.filter((e) => statuses[e.id].state === "noProductInfo");
+  const estimatedCount = events.filter((e) => statuses[e.id].state === "estimated").length;
+  const canContinue = usable + estimatedCount + unlinkedPurchases.length === events.length;
+  const goLive = () => {
+    setPhase("live");
+    onLive?.();
+  };
 
   return (
     <div className={cn("[container-type:inline-size]", !embedded && "px-12 pb-28 pt-8")}>
@@ -746,7 +755,11 @@ function Experience({
                 <>
                   <p className="min-w-[200px] flex-1 text-sm text-muted-foreground">
                     {`${usable} of ${events.length} work well enough${
-                      canContinue ? "" : ` · improve the rest to ${doneLabel.toLowerCase()}`
+                      canContinue
+                        ? estimatedCount > 0
+                          ? " · purchases estimated"
+                          : ""
+                        : ` · improve the rest to ${doneLabel.toLowerCase()}`
                     }`}
                   </p>
                   <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -757,10 +770,7 @@ function Experience({
                       </Button>
                     )}
                     <Button
-                      onClick={() => {
-                        setPhase("live");
-                        onLive?.();
-                      }}
+                      onClick={() => (unlinkedPurchases.length > 0 ? setAskEstimate(true) : goLive())}
                       disabled={!canContinue}
                     >
                       {doneLabel}
@@ -779,6 +789,40 @@ function Experience({
             </div>
           </section>
           )}
+          <Dialog open={askEstimate} onOpenChange={setAskEstimate}>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Purchases aren’t linked</DialogTitle>
+                <DialogDescription>
+                  Since you haven’t linked purchases, we need to estimate them.
+                </DialogDescription>
+              </DialogHeader>
+              <label
+                htmlFor="estimate-in-dialog"
+                className="flex items-center justify-between gap-4 rounded-lg border border-border p-4 text-sm"
+              >
+                <span>
+                  Estimate purchases from what was added to the cart{" "}
+                  <span className="text-muted-foreground">(about {ESTIMATE_COVERAGE}% of orders)</span>
+                </span>
+                <Switch id="estimate-in-dialog" checked={estimate} onCheckedChange={setEstimate} />
+              </label>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setAskEstimate(false)}>
+                  Go back
+                </Button>
+                <Button
+                  disabled={!estimate}
+                  onClick={() => {
+                    setAskEstimate(false);
+                    goLive();
+                  }}
+                >
+                  {doneLabel} <ArrowRight aria-hidden />
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </div>
 
         {/* ------------- Right: the storefront ------------- */}
@@ -1656,7 +1700,7 @@ const QUALITY: Record<State, { label: string; hint: string; tone: BadgeTone }> =
   noProductInfo: { label: "Waiting for fix", hint: "Nothing can be linked until your tracking sends the products", tone: "cherry" },
   notReceived: { label: "Not tracked yet", hint: "We don’t receive these events", tone: "cherry" },
   tooFew: { label: "Too early to tell", hint: "Not enough data yet to judge", tone: "neutral" },
-  estimated: { label: "Estimated for now", hint: "Rebuilt from add-to-carts until it’s fixed", tone: "ocean" },
+  estimated: { label: "Estimated", hint: "Rebuilt from add-to-carts until it’s fixed", tone: "ocean" },
   skipped: { label: "Skipped", hint: "Products won’t get this number", tone: "neutral" },
   unset: { label: "Needs improvement", hint: "We couldn’t link these on our own", tone: "cherry" },
 };
@@ -1677,7 +1721,15 @@ const ACTION: Record<State, { label: string; variant: "secondary" | "destructive
 function QualityBadge({ state, label }: { state: State; label?: string }) {
   const q = QUALITY[state];
   return (
-    <Badge tone={q.tone} className="shrink-0" title={q.hint}>
+    <Badge
+      tone={q.tone}
+      className={cn(
+        "shrink-0",
+        state === "estimated" &&
+          "!border-[var(--semantic-status-info-soft-border)] !bg-[var(--semantic-status-info-soft-bg)] !text-[var(--semantic-status-info-soft-text)]"
+      )}
+      title={q.hint}
+    >
       {label ?? q.label}
     </Badge>
   );
@@ -1798,11 +1850,11 @@ const RATE_TONE: Partial<Record<State, { bar: string; text: string }>> = {
   improve: { bar: "bg-warning-solid", text: "text-warning-fg" },
   low: { bar: "bg-danger-fg", text: "text-danger-fg" },
   noProductInfo: { bar: "bg-danger-fg", text: "text-danger-fg" },
+  estimated: { bar: "bg-[var(--semantic-status-info-strong-bg)]", text: "text-[var(--semantic-status-info-soft-text)]" },
 };
 
 /** Share of events linked to a product, with the number beside it. */
 function LinkedBar({ rate, state, active }: { rate?: number; state?: State; active: boolean }) {
-  const estimated = state === "estimated";
   return (
     <span className="block h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--semantic-bg-track)]" aria-hidden>
       {rate === undefined ? (
@@ -1811,14 +1863,9 @@ function LinkedBar({ rate, state, active }: { rate?: number; state?: State; acti
         <span
           className={cn(
             "block h-full rounded-full transition-[width] duration-1000 ease-out",
-            !estimated && ((state && RATE_TONE[state]?.bar) ?? "bg-[var(--semantic-bg-track-fill)]")
+            (state && RATE_TONE[state]?.bar) ?? "bg-[var(--semantic-bg-track-fill)]"
           )}
-          style={{
-            width: `${rate}%`,
-            backgroundImage: estimated
-              ? "repeating-linear-gradient(135deg, var(--semantic-bg-track-fill) 0 4px, transparent 4px 8px)"
-              : undefined,
-          }}
+          style={{ width: `${rate}%` }}
         />
       )}
     </span>
