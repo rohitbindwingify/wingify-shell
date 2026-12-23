@@ -799,26 +799,26 @@ function Experience({
           </section>
           )}
           <Dialog open={askEstimate} onOpenChange={setAskEstimate}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent className="gap-5 sm:max-w-lg">
               <DialogHeader>
                 <DialogTitle>Purchases aren’t linked</DialogTitle>
                 <DialogDescription>
-                  Since you haven’t linked purchases, choose how to handle them for now.
+                  Choose how to handle them for now. You can change this any time.
                 </DialogDescription>
               </DialogHeader>
               <RadioGroup
                 value={purchaseChoice}
                 onValueChange={(v) => setPurchaseChoice(v as typeof purchaseChoice)}
-                className="gap-2"
+                className="gap-3"
               >
                 {(purchaseUnlinkable
                   ? [
                       {
                         id: "estimate",
-                        label: "Estimate purchases from what was added to the cart",
-                        hint: `About ${ESTIMATE_COVERAGE}% of orders`,
+                        label: "Estimate from add-to-carts",
+                        hint: `Counts add-to-carts as bought. Covers about ${ESTIMATE_COVERAGE}% of orders.`,
                       },
-                      { id: "skip", label: "Leave purchases out", hint: "Products won’t get purchase numbers" },
+                      { id: "skip", label: "I’ll do it later", hint: "Commerce won’t know what sells, so results will be less accurate", warn: true },
                     ]
                   : [
                       {
@@ -826,21 +826,28 @@ function Experience({
                         label: "Use purchases as they are",
                         hint: `${purchase ? statuses[purchase.id].rate : 0}% are linked to a product`,
                       },
-                      { id: "skip", label: "Leave purchases out", hint: "Products won’t get purchase numbers" },
+                      { id: "skip", label: "I’ll do it later", hint: "Commerce won’t know what sells, so results will be less accurate", warn: true },
                     ]
                 ).map((o) => (
                   <label
                     key={o.id}
                     htmlFor={`purchase-${o.id}`}
                     className={cn(
-                      "flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm",
-                      purchaseChoice === o.id && "border-foreground"
+                      "flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 transition-colors hover:bg-muted/40",
+                      purchaseChoice === o.id && "border-foreground bg-muted/40"
                     )}
                   >
                     <RadioGroupItem id={`purchase-${o.id}`} value={o.id} className="mt-0.5" />
-                    <span>
-                      <span className="block text-foreground">{o.label}</span>
-                      <span className="block text-xs text-muted-foreground">{o.hint}</span>
+                    <span className="min-w-0 flex-1 space-y-1">
+                      <span className="block text-sm font-medium text-foreground">{o.label}</span>
+                      {"warn" in o ? (
+                        <span className="flex items-start gap-1.5 text-xs leading-relaxed text-warning-fg">
+                          <AlertTriangle className="mt-[3px] size-3 shrink-0" aria-hidden />
+                          {o.hint}
+                        </span>
+                      ) : (
+                        <span className="block text-xs leading-relaxed text-muted-foreground">{o.hint}</span>
+                      )}
                     </span>
                   </label>
                 ))}
