@@ -13,6 +13,12 @@ import PageGuideCluster from "./PageGuideCluster";
 /** Commerce onboarding page shows its step progress beside the crumb (dummy count). */
 const COMMERCE_GET_STARTED_PATH = `${COMMERCE_BASE}/get-started`;
 
+/**
+ * Inner pages (a page that adds its own crumbs after this one, marked `data-subcrumbs`) don't
+ * show the help "?" — it belongs to the top-level page only.
+ */
+const HIDE_ON_INNER_PAGES = "contents [body:has([data-subcrumbs])_&]:hidden";
+
 export default function BreadcrumbNav() {
   const { pathname } = useLocation();
   const { item, leaf, siblings } = resolveBreadcrumb(pathname);
@@ -25,7 +31,9 @@ export default function BreadcrumbNav() {
     return (
       <div className="flex min-w-0 items-center gap-1 text-sm">
         <ProductCrumb item={item} locked={navLocked} tone="strong" withIcon />
-        <PageGuideCluster guide={item.pageGuide} />
+        <span className={HIDE_ON_INNER_PAGES}>
+          <PageGuideCluster guide={item.pageGuide} />
+        </span>
         {item.path === COMMERCE_GET_STARTED_PATH && (
           <Badge tone="ocean" fill="light" size="sm">
             3/6 completed
@@ -48,7 +56,9 @@ export default function BreadcrumbNav() {
         tone="strong"
         withIcon
       />
-      <PageGuideCluster guide={leaf.pageGuide} />
+      <span className={HIDE_ON_INNER_PAGES}>
+        <PageGuideCluster guide={leaf.pageGuide} />
+      </span>
       {leaf.path === "/home/get-started" && (
         <Badge tone="ocean" fill="light" size="sm">
           {GET_STARTED_PROGRESS}% Completed

@@ -109,6 +109,7 @@ import PersonalizeComingSoonPage from "../pages/personalize/PersonalizeComingSoo
 import CatalogPage from "../pages/commerce/CatalogPage";
 import SearchConfigurationPage from "../pages/commerce/SearchConfigurationPage";
 import GetStartedLinkEventsPage from "../pages/commerce/GetStartedLinkEventsPage";
+import CommerceSettingsPage from "../pages/commerce/CommerceSettingsPage";
 import RecommendationPage from "../pages/commerce/RecommendationPage";
 import RecommendationDetailPage from "../pages/commerce/RecommendationDetailPage";
 import RecommendationReportPage from "../pages/commerce/RecommendationReportPage";
@@ -173,6 +174,7 @@ const PAGES: Partial<Record<string, ComponentType>> = {
   "/commerce/catalog": CatalogPage,
   [`${COMMERCE_BASE}/search/configuration`]: SearchConfigurationPage,
   [`${COMMERCE_BASE}/get-started`]: GetStartedLinkEventsPage,
+  [`${COMMERCE_BASE}/settings`]: CommerceSettingsPage,
   "/commerce/recommendation": RecommendationPage,
   "/analytics/overview": withWingz(AnalyticsOverviewPage, AnalyticsStrip),
   "/analytics/browse": AnalyticsBrowsePage,
