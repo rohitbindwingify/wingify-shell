@@ -467,7 +467,7 @@ function Experience({
   );
   const [product, setProduct] = useState(0);
   /** The product page preview is closed until the user asks to see it. */
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(true);
   /** Every time the page opens: a card-sized loader while we read the events and compare them to the catalog. */
   const [loading, setLoading] = useState(analytics);
 
@@ -519,7 +519,8 @@ function Experience({
     events.map((e, i) => [e.id, shown(i) ? statuses[e.id] : undefined])
   ) as Record<EventId, Status | undefined>;
 
-  const flowing = events.filter((e) => visible[e.id] && hasNumbers(visible[e.id]!)).length;
+  /** Next unlocks only when every row is at least "Works, could be better". */
+  const usable = events.filter((e) => ["good", "improve"].includes(statuses[e.id].state)).length;
 
   return (
     <div className={cn("[container-type:inline-size]", !embedded && "px-12 pb-28 pt-8")}>
@@ -558,7 +559,7 @@ function Experience({
           </p>
         )}
         </div>
-              {!previewOpen && (
+              {!previewOpen && !loading && (
           <Button variant="outline" size="sm" className="shrink-0" onClick={() => setPreviewOpen(true)}>
             <Eye aria-hidden /> See how product pages change
           </Button>
@@ -568,7 +569,7 @@ function Experience({
       <div
         className={cn(
           "grid items-start",
-          !previewOpen
+          !previewOpen || loading
             ? "grid-cols-1"
             : embedded
               ? "grid-cols-1 gap-6 [@container(min-width:880px)]:grid-cols-[minmax(0,1fr)_clamp(320px,30cqw,360px)]"
@@ -713,7 +714,8 @@ function Experience({
               ) : phase === "review" ? (
                 <>
                   <p className="text-sm text-muted-foreground">
-                    {flowing} of 3 signals reach your products
+                    {usable} of {events.length} work well enough
+                    {usable < events.length && " · improve the rest to continue"}
                   </p>
                   <Button
                     className="ml-auto"
@@ -721,7 +723,7 @@ function Experience({
                       setPhase("live");
                       onLive?.();
                     }}
-                    disabled={flowing === 0}
+                    disabled={usable < events.length}
                   >
                     Next <ArrowRight aria-hidden />
                   </Button>
@@ -741,7 +743,7 @@ function Experience({
 
         {/* ------------- Right: the storefront ------------- */}
         {/* Each column keeps its own height; the preview sticks while the left side scrolls. */}
-        {previewOpen && (
+        {previewOpen && !loading && (
         <div className="sticky top-6 self-start">
         <aside className="flex max-h-[calc(100vh-6.5rem)] flex-col gap-3 overflow-y-auto rounded-2xl border border-border bg-background p-4">
           <div className="flex items-start gap-3">
@@ -2225,10 +2227,16 @@ function SentenceBuilder({
         }));
         return (
           <div className="rounded-xl border border-border bg-background px-4 pt-3">
-            <p className="flex flex-wrap items-baseline gap-x-2 pb-2 text-sm">
+            <div className="flex flex-wrap items-baseline gap-x-2 pb-2 text-sm">
               <span className="flex items-center gap-1.5 self-center font-semibold text-foreground">
                 {unknown > 0 && <AlertTriangle className="size-4 shrink-0 text-warning-fg" aria-hidden />}
-                {fmt(unknown)} {sig.unit} not found
+                {/* The count sits in a badge, so it reads as a count, not a code. */}
+                {unknown > 0 && (
+                  <Badge tone="amber" className="tabular-nums">
+                    {fmt(unknown)}
+                  </Badge>
+                )}
+                {event.label} with no product found
               </span>
               {delta !== 0 && (
                 <span className={cn("text-xs font-medium", delta > 0 ? "text-success-fg" : "text-danger-fg")}>
@@ -2236,7 +2244,7 @@ function SentenceBuilder({
                   {fmt(Math.abs(delta))} found with your changes
                 </span>
               )}
-            </p>
+            </div>
             {unknown === 0 || gaps.length === 0 ? (
               <p className="pb-3 text-xs text-muted-foreground">Every {sig.unit.replace(/s$/, "")} is linked to a product.</p>
             ) : (
@@ -2309,7 +2317,7 @@ function SentenceBuilder({
 
       {/* Click to reveal: real events → product, and the count compared with the analytics tool */}
       {status.rate > 0 && (
-        <CheckLinks event={event} rule={rule} extras={extras} status={status} customFields={customFields} />
+        <CheckLinks event={event} rule={rule} extras={extras} customFields={customFields} />
       )}
 
       <CustomPropertyDialog
@@ -2940,21 +2948,16 @@ function CheckLinks({
   event,
   rule,
   extras,
-  status,
   customFields = [],
 }: {
   event: EventSetup;
   rule: Rule;
   extras: Extras;
-  status: Status;
   customFields?: CustomField[];
 }) {
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<"visits" | "compare">("visits");
   const [fixes, setFixes] = useState<Fixes>({});
   const [allOpen, setAllOpen] = useState(false);
-  const [productId, setProductId] = useState(PREVIEW_PRODUCTS[0].id);
-  const [pickOpen, setPickOpen] = useState(false);
   const sig = SIGNAL[event.id];
   const rows = checkSamples(event, rule, extras, customFields);
   const linked = rows.filter((r) => r.ok);
@@ -2971,13 +2974,6 @@ function CheckLinks({
       return n;
     });
 
-  const product = PREVIEW_PRODUCTS.find((p) => p.id === productId) ?? PREVIEW_PRODUCTS[0];
-  const ga = product[sig.metric];
-  const gap = sig.metric !== "purchases" ? product.notLinked?.[sig.metric] : undefined;
-  const ours = status.rate === 0 ? 0 : gap ? Math.round(ga * 0.62) : ga - Math.round(ga * 0.004);
-  const diff = ga === 0 ? 0 : Math.round(((ga - ours) / ga) * 100);
-  const same = diff <= 2;
-
   return (
     <div className="rounded-xl border border-border bg-background">
       <button
@@ -2989,7 +2985,7 @@ function CheckLinks({
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium text-foreground">Check the links are right</span>
           <span className="block text-xs text-muted-foreground">
-            See which product each {sig.unit.replace(/s$/, "")} went to, and compare with {SOURCE.name}
+            See which product each {sig.unit.replace(/s$/, "")} went to
           </span>
         </span>
         <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
@@ -2997,14 +2993,6 @@ function CheckLinks({
 
       {open && (
         <div className="space-y-4 border-t border-border px-4 py-4">
-          <Tabs value={tab} onValueChange={(v) => setTab(v as "visits" | "compare")}>
-            <TabsList>
-              <TabsTrigger value="visits">Real {sig.unit}</TabsTrigger>
-              <TabsTrigger value="compare">Compare with {SOURCE.name}</TabsTrigger>
-            </TabsList>
-          </Tabs>
-
-          {tab === "visits" ? (
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground">
                 Recent {sig.unit} on louisvuitton.com. Check that each address belongs to the product next to it.
@@ -3032,78 +3020,6 @@ function CheckLinks({
                 onFix={fix}
               />
             </div>
-          ) : (
-            <div className="space-y-3">
-              <p className="text-xs text-muted-foreground">
-                Pick a product. If both tools count about the same {sig.unit}, its links are right.
-              </p>
-              <Popover open={pickOpen} onOpenChange={setPickOpen}>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    role="combobox"
-                    aria-expanded={pickOpen}
-                    aria-label="Product to compare"
-                    className="flex h-11 w-full max-w-sm items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-left text-sm text-foreground"
-                  >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <img src={product.image} alt="" className="size-7 shrink-0 rounded border border-border object-cover" />
-                      <span className="truncate">{product.name}</span>
-                    </span>
-                    <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-                  <Command>
-                    <CommandInput placeholder="Search by name or product ID" />
-                    <CommandList>
-                      <CommandEmpty>No product found</CommandEmpty>
-                      {PREVIEW_PRODUCTS.map((p) => (
-                        <CommandItem
-                          key={p.id}
-                          value={`${p.name} ${p.id}`}
-                          onSelect={() => {
-                            setProductId(p.id);
-                            setPickOpen(false);
-                          }}
-                          className="gap-2.5"
-                        >
-                          <img src={p.image} alt="" className="size-7 shrink-0 rounded border border-border object-cover" />
-                          <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                          <span className="font-mono text-xs text-muted-foreground">{p.id}</span>
-                          {p.id === productId && <Check className="size-3.5 shrink-0" aria-hidden />}
-                        </CommandItem>
-                      ))}
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  { label: "Wingify", n: ours },
-                  { label: SOURCE.name, n: ga },
-                ].map((c) => (
-                  <div key={c.label} className="rounded-lg bg-muted/50 px-4 py-3">
-                    <p className="text-xs text-muted-foreground">{c.label}</p>
-                    <p className="text-xl font-semibold tabular-nums text-foreground">{fmt(c.n)}</p>
-                    <p className="text-xs text-muted-foreground">{sig.unit} · last 30 days</p>
-                  </div>
-                ))}
-              </div>
-              <p className="flex items-start gap-1.5 text-sm text-foreground">
-                {same ? (
-                  <Check className="mt-0.5 size-3.5 shrink-0 text-success-fg" aria-hidden />
-                ) : (
-                  <X className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                )}
-                <span>
-                  {same
-                    ? `About the same. The ${sig.unit} for this product are linked right.`
-                    : `Wingify counts ${diff}% fewer. ${gap?.reason ?? "Some aren’t linked yet"}, so those aren’t counted.`}
-                </span>
-              </p>
-            </div>
-          )}
         </div>
       )}
     </div>
@@ -3970,7 +3886,7 @@ function MatchRow({
             </div>
           )}
           {paired && found > 0 && key && field && (
-            <CheckLinks event={event} rule={{ key, field, cleanups: [] }} extras={NO_EXTRAS} status={status} customFields={customFields} />
+            <CheckLinks event={event} rule={{ key, field, cleanups: [] }} extras={NO_EXTRAS} customFields={customFields} />
           )}
         </>
       )}

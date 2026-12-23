@@ -150,7 +150,7 @@ const isUsable = (s: EventStatus) =>
  */
 
 const ENRICH_STEP = "Enrich catalog with analytics data";
-const NEXT_STEP = "Turn on recommendations";
+const NEXT_STEP = "Install JS tag";
 
 type EnrichPhase = "intro" | "detecting" | "results" | "done";
 type DoneSummary = { label: string; value: string; ok: boolean }[];
@@ -168,16 +168,6 @@ type SetupGroup = {
 function buildGroups(analyticsConnected: boolean, enrichDone: boolean): SetupGroup[] {
   return [
     {
-      title: "Choose your setup",
-      steps: [
-        { label: "Your website", done: true },
-        { label: "Languages and currencies", done: true },
-        { label: "Your data", done: true },
-        { label: "Your industry", done: true },
-        { label: "Modules to try", done: true },
-      ],
-    },
-    {
       title: "Connect your catalog",
       icon: BookOpen,
       collapsible: true,
@@ -185,7 +175,6 @@ function buildGroups(analyticsConnected: boolean, enrichDone: boolean): SetupGro
         /* The catalog and its custom fields are built before the analytics join, so matching can use them. */
         { label: "Connect catalog source", done: true },
         { label: "Set catalog basics", done: true },
-        { label: "Import your catalog fields", done: true },
       ],
     },
     {
@@ -201,7 +190,7 @@ function buildGroups(analyticsConnected: boolean, enrichDone: boolean): SetupGro
       title: "Unleash personalization power",
       icon: UserRound,
       collapsible: true,
-      steps: [{ label: NEXT_STEP }, { label: "Personalize search results" }],
+      steps: [{ label: NEXT_STEP }, { label: "Set visitor context variables" }],
     },
   ];
 }
@@ -282,7 +271,6 @@ function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
   /** "Do this later": move on to the next unfinished step in the checklist. */
   const later = () => {
     const other = buildGroups(scenario !== "noAnalytics", phase === "done")
-      .slice(1)
       .flatMap((g) => g.steps)
       .find((st) => !st.done && st.label !== ENRICH_STEP);
     setSelected(noOverview ? (other?.label ?? ENRICH_STEP) : null);
@@ -442,7 +430,7 @@ function StepsList({
       >
         Getting started
       </button>
-      <div className="mt-5 space-y-6">
+      <div className="mt-7 space-y-10">
         {groups.map((g) => (
           <SetupGroupBlock
             key={g.title}
@@ -536,7 +524,8 @@ function SetupGroupBlock({
   onSelect: (label: string) => void;
 }) {
   const holdsSelected = group.steps.some((s) => s.label === selected);
-  const [open, setOpen] = useState(group.steps.some((s) => s.done) || holdsSelected);
+  /* Every group starts open, like the live app. */
+  const [open, setOpen] = useState(true);
   useEffect(() => {
     if (holdsSelected) setOpen(true);
   }, [holdsSelected]);
@@ -575,7 +564,7 @@ function SetupGroupBlock({
       )}
 
       {expanded && (
-        <ol className="mt-3 space-y-1 pl-8">
+        <ol className="mt-3 space-y-1 pl-4" /* step ticks line up with the group title, like the live app */>
           {group.steps.map((s) => {
             const current = s.label === selected;
             return (
@@ -585,7 +574,7 @@ function SetupGroupBlock({
                   onClick={() => onSelect(s.label)}
                   aria-current={current ? "step" : undefined}
                   className={cn(
-                    "flex w-full items-center gap-3 rounded-lg border px-2 py-2 text-left text-[13px] leading-snug text-foreground transition-colors",
+                    "flex w-full items-center gap-3 rounded-lg border px-4 py-2.5 text-left text-[13px] leading-snug text-foreground transition-colors",
                     current ? "border-border bg-muted/60" : "border-transparent hover:bg-muted/40"
                   )}
                 >
@@ -614,7 +603,7 @@ function StepMark({ done }: { done?: boolean }) {
 /* ---------- 1. Overview (landing) ---------- */
 
 function Overview({ groups, onOpen }: { groups: SetupGroup[]; onOpen: (label: string) => void }) {
-  const steps = groups.slice(1).flatMap((g) => g.steps.map((s) => ({ ...s, group: g.title })));
+  const steps = groups.flatMap((g) => g.steps.map((s) => ({ ...s, group: g.title })));
   const doneCount = steps.filter((s) => s.done).length;
   const enrichDone = steps.find((s) => s.label === ENRICH_STEP)?.done;
   const next = enrichDone
