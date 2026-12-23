@@ -58,7 +58,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
@@ -470,10 +469,6 @@ function Experience({
   /** "Auto-link not sure": the user shows us every match in one form. Null = regular rows. */
   const [teachAt, setTeachAt] = useState<number | null>(scenario === "notConfident" ? 0 : null);
   const [estimate, setEstimate] = useState(false);
-  /** Asked on Continue when purchases aren't linked: estimate them to move on. */
-  const [askEstimate, setAskEstimate] = useState(false);
-  /** The choice made in that dialog: estimate purchases, use them as they are, or leave them out. */
-  const [purchaseChoice, setPurchaseChoice] = useState<"" | "estimate" | "asIs" | "skip">("");
   const [skipped, setSkipped] = useState<Partial<Record<EventId, boolean>>>({});
   /** Open rows. Rows detection couldn't link start open, so the match dropdowns show upfront. */
   const [openIds, setOpenIds] = useState<EventId[]>(() =>
@@ -542,18 +537,9 @@ function Experience({
     events.map((e, i) => [e.id, shown(i) ? statuses[e.id] : undefined])
   ) as Record<EventId, Status | undefined>;
 
-  /** Continue unlocks only when every row is at least "Works, could be better". Estimates don't count. */
-  /** Product views and add-to-carts must be green (Ready to use). Purchases can be in any state. */
-  const required = events.filter((e) => e.id !== "purchase");
-  const notReady = required.filter((e) => statuses[e.id].state !== "good");
+  /** Continue unlocks only when every event, purchases included, is green (Ready to use). */
+  const notReady = events.filter((e) => statuses[e.id].state !== "good");
   const canContinue = notReady.length === 0;
-  const readyCount = events.filter((e) => ["good", "estimated"].includes(statuses[e.id].state)).length;
-  const purchase = events.find((e) => e.id === "purchase");
-  const purchaseState = purchase ? statuses[purchase.id].state : undefined;
-  /** Purchases not green, estimated or skipped: Continue asks what to do with them first. */
-  const purchaseNeedsChoice = !!purchaseState && !["good", "estimated", "skipped"].includes(purchaseState);
-  /** With no product details at all, purchases can only be estimated or left out. */
-  const purchaseUnlinkable = purchaseState === "noProductInfo";
   const goLive = () => {
     setPhase("live");
     onLive?.();
@@ -764,7 +750,7 @@ function Experience({
                 <>
                   <p className="min-w-[200px] flex-1 text-sm text-muted-foreground">
                     {canContinue
-                      ? `${readyCount} of ${events.length} ready${purchaseState === "estimated" ? " · purchases estimated" : ""}`
+                      ? `All ${events.length} ready`
                       : `Get ${notReady.map((e) => e.label.toLowerCase()).join(" and ")} ready to ${doneLabel.toLowerCase()}`}
                   </p>
                   <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -775,11 +761,7 @@ function Experience({
                       </Button>
                     )}
                     <Button
-                      onClick={() => {
-                        if (!purchaseNeedsChoice) return goLive();
-                        setPurchaseChoice("");
-                        setAskEstimate(true);
-                      }}
+                      onClick={goLive}
                       disabled={!canContinue}
                     >
                       {doneLabel}
@@ -798,78 +780,6 @@ function Experience({
             </div>
           </section>
           )}
-          <Dialog open={askEstimate} onOpenChange={setAskEstimate}>
-            <DialogContent className="gap-5 sm:max-w-lg">
-              <DialogHeader>
-                <DialogTitle>Purchases aren’t linked</DialogTitle>
-                <DialogDescription>
-                  Choose how to handle them for now. You can change this any time.
-                </DialogDescription>
-              </DialogHeader>
-              <RadioGroup
-                value={purchaseChoice}
-                onValueChange={(v) => setPurchaseChoice(v as typeof purchaseChoice)}
-                className="gap-3"
-              >
-                {(purchaseUnlinkable
-                  ? [
-                      {
-                        id: "estimate",
-                        label: "Estimate from add-to-carts",
-                        hint: `Counts add-to-carts as bought. Covers about ${ESTIMATE_COVERAGE}% of orders.`,
-                      },
-                      { id: "skip", label: "I’ll do it later", hint: "Commerce won’t know what sells, so results will be less accurate", warn: true },
-                    ]
-                  : [
-                      {
-                        id: "asIs",
-                        label: "Use purchases as they are",
-                        hint: `${purchase ? statuses[purchase.id].rate : 0}% are linked to a product`,
-                      },
-                      { id: "skip", label: "I’ll do it later", hint: "Commerce won’t know what sells, so results will be less accurate", warn: true },
-                    ]
-                ).map((o) => (
-                  <label
-                    key={o.id}
-                    htmlFor={`purchase-${o.id}`}
-                    className={cn(
-                      "flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 transition-colors hover:bg-muted/40",
-                      purchaseChoice === o.id && "border-foreground bg-muted/40"
-                    )}
-                  >
-                    <RadioGroupItem id={`purchase-${o.id}`} value={o.id} className="mt-0.5" />
-                    <span className="min-w-0 flex-1 space-y-1">
-                      <span className="block text-sm font-medium text-foreground">{o.label}</span>
-                      {"warn" in o ? (
-                        <span className="flex items-start gap-1.5 text-xs leading-relaxed text-warning-fg">
-                          <AlertTriangle className="mt-[3px] size-3 shrink-0" aria-hidden />
-                          {o.hint}
-                        </span>
-                      ) : (
-                        <span className="block text-xs leading-relaxed text-muted-foreground">{o.hint}</span>
-                      )}
-                    </span>
-                  </label>
-                ))}
-              </RadioGroup>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setAskEstimate(false)}>
-                  Go back
-                </Button>
-                <Button
-                  disabled={!purchaseChoice}
-                  onClick={() => {
-                    if (purchaseChoice === "estimate") setEstimate(true);
-                    if (purchaseChoice === "skip") setSkipped((x) => ({ ...x, purchase: true }));
-                    setAskEstimate(false);
-                    goLive();
-                  }}
-                >
-                  {doneLabel} <ArrowRight aria-hidden />
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
         </div>
 
         {/* ------------- Right: the storefront ------------- */}
