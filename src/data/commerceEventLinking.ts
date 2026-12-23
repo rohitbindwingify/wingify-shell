@@ -84,21 +84,17 @@ export type ScenarioId =
   | "typical"
   | "healthy"
   | "variants"
-  | "purchasesFixed"
+  | "purchasesNoProducts"
   | "notConfident"
-  | "mixedConfidence"
-  | "newStore"
   | "detecting"
   | "noAnalytics";
 
 export const SCENARIOS: { id: ScenarioId; label: string; note: string }[] = [
-  { id: "typical", label: "Typical store", note: "One event to improve, orders without products" },
+  { id: "typical", label: "Typical store", note: "Add to cart and purchases share a pair that needs one fix" },
   { id: "healthy", label: "Everything linked", note: "All events above 90%" },
-  { id: "variants", label: "Carts use variant codes", note: "Add-to-carts send size codes" },
-  { id: "purchasesFixed", label: "Purchases fixed by devs", note: "Orders now send the products bought" },
+  { id: "variants", label: "Add to cart uses variant codes", note: "Add to cart events send size codes" },
+  { id: "purchasesNoProducts", label: "Purchases without products", note: "Orders don’t say what was bought; the tech team must fix it" },
   { id: "notConfident", label: "Auto-link not sure", note: "We couldn’t link on our own; you pick the fields" },
-  { id: "mixedConfidence", label: "Mixed confidence", note: "Purchases sure, add-to-carts less sure, views need your OK" },
-  { id: "newStore", label: "New store", note: "Little data, add-to-cart not tracked" },
   { id: "detecting", label: "First detection running", note: "Right after analytics is connected" },
   { id: "noAnalytics", label: "Analytics not connected", note: "Step can’t start yet" },
 ];
@@ -183,25 +179,19 @@ const cartSamples = (variants: boolean): Sample[] =>
 export function eventsFor(scenario: ScenarioId): EventSetup[] {
   const variants = scenario === "variants";
   const healthy = scenario === "healthy";
-  const newStore = scenario === "newStore";
-  /** After the dev fix: each order carries its products in items[]. */
   /** Detection wasn't confident enough to link anything: the user picks every match. */
   const unsure = scenario === "notConfident";
-  /** Sure on purchases (90%+), less sure on add-to-carts (70–90%), nothing found for views: a suggestion to confirm. */
-  const mixed = scenario === "mixedConfidence";
-  const fixed = scenario === "purchasesFixed" || unsure || mixed;
 
   const view: EventSetup = {
     id: "view",
     label: "Product views",
     rawName: "page_view",
     powers: "Trending picks and popularity in search",
-    volume: newStore ? 340 : 10000,
+    volume: 10000,
     keys: healthy
       ? viewKeys.map((k) => (k.id === "page_url" ? { ...k, rates: { ...k.rates, link: 99 } } : k))
       : viewKeys,
-    detected: unsure || mixed ? undefined : { key: "page_url", field: "link", cleanups: [] },
-    suggested: mixed ? { key: "page_url", field: "link", cleanups: [] } : undefined,
+    detected: unsure ? undefined : { key: "page_url", field: "link", cleanups: [] },
     samples: viewSamples,
   };
 
@@ -215,52 +205,34 @@ export function eventsFor(scenario: ScenarioId): EventSetup[] {
 
   const cart: EventSetup = {
     id: "cart",
-    label: "Add-to-carts",
+    label: "Add to cart",
     rawName: "add_to_cart",
     powers: "“Bought together” picks and cart rates",
-    volume: newStore ? 0 : 4210,
+    volume: 4210,
     keys: cartKeyset,
     detected: unsure ? undefined : { key: "sku", field: "id", cleanups: [] },
     samples: cartSamples(variants),
   };
 
+  /*
+   * Purchases carry the same product properties as add to cart (item ID, item name), so they
+   * share its pair. Most sites link both the same way; only the rates differ, since it's other data.
+   * One exception: orders that send no products at all, so there is nothing to link.
+   */
+  const noProducts = scenario === "purchasesNoProducts";
+  const purchaseKeys: KeyOption[] = cartKeyset.map((k) => {
+    const id = k.id === "sku" ? "items_id" : "items_name";
+    if (k.id === "sku" && healthy) return { ...k, id, rates: { ...k.rates, id: 98 } };
+    return { ...k, id };
+  });
   const purchase: EventSetup = {
     id: "purchase",
     label: "Purchases",
     rawName: "purchase",
     powers: "Best sellers and sorting by revenue",
-    volume: newStore ? 12 : 1597,
-    keys: fixed
+    volume: 1597,
+    keys: noProducts
       ? [
-          {
-            id: "items_id",
-            path: "items[].item_id",
-            label: "Item ID",
-            sample: "1A9JH1",
-            rates: { id: 96, variantSku: 18, name: 0, link: 0 },
-            gains: {},
-          },
-          {
-            id: "items_name",
-            path: "items[].item_name",
-            label: "Item name",
-            sample: "LV Trainer Sneaker",
-            rates: { name: 71 },
-            gains: {},
-          },
-        ]
-      : healthy || newStore
-      ? [
-          {
-            id: "items_id",
-            path: "items[].item_id",
-            label: "Item ID",
-            sample: "1A9JH1",
-            rates: { id: 98, variantSku: 20, name: 0, link: 0 },
-            gains: {},
-          },
-        ]
-      : [
           /* Orders carry an order number but no product lines: every rule finds 0 products. */
           {
             id: "transaction_id",
@@ -270,23 +242,24 @@ export function eventsFor(scenario: ScenarioId): EventSetup[] {
             rates: { id: 0, variantSku: 0, name: 0, link: 0 },
             gains: {},
           },
-        ],
+        ]
+      : purchaseKeys,
     detected: unsure
       ? undefined
-      : { key: healthy || newStore || fixed ? "items_id" : "transaction_id", field: "id", cleanups: [] },
-    samples: fixed
+      : { key: noProducts ? "transaction_id" : "items_id", field: "id", cleanups: [] },
+    samples: noProducts
       ? [
-          { value: "M40995", product: "Neverfull MM Monogram" },
-          { value: "M41112", product: "Speedy Bandoulière 25" },
-          { value: "1A9JH1", product: "LV Trainer Sneaker" },
-          { value: "GIFT-CARD", product: "", reason: "Gift cards aren’t in your catalog" },
+          { value: "Order LV-884120", product: "", reason: "The order has a total but no products" },
+          { value: "Order LV-884121", product: "", reason: "The order has a total but no products" },
         ]
-      : healthy || newStore
-        ? [{ value: "M40995", product: "Neverfull MM Monogram" }]
-        : [
-            { value: "Order LV-884120", product: "", reason: "The order has a total but no product lines" },
-            { value: "Order LV-884121", product: "", reason: "The order has a total but no product lines" },
-          ],
+      : healthy
+        ? [
+            { value: "M40995", product: "Neverfull MM Monogram" },
+            { value: "M41112", product: "Speedy Bandoulière 25" },
+            { value: "1A9JH1", product: "LV Trainer Sneaker" },
+            { value: "GIFT-CARD", product: "", reason: "Gift cards aren’t in your catalog" },
+          ]
+        : cartSamples(variants),
   };
 
   return [view, cart, purchase];
@@ -323,7 +296,7 @@ export function sampleLinks(sample: Sample, rule: Rule): boolean {
   return rule.cleanups.includes(sample.needs as CleanupId) || rule.field === sample.needs;
 }
 
-/** Estimated purchases rebuilt from add-to-carts in visits that ended in an order. */
+/** Estimated purchases rebuilt from add to cart events in visits that ended in an order. */
 export const ESTIMATE_COVERAGE = 71;
 
 export const TECH_MESSAGE = `Hi team,

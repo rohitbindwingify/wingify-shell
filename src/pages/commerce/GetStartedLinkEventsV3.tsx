@@ -1,7 +1,7 @@
 /**
  * Commerce → Get started → "Link events to products" — VERSION 3 (merge).
  * V2's guided flow and card layout + V1's "How we link them" controls, with the outcome
- * shown visually: product tiles whose views, add-to-carts and sales fill in live as the
+ * shown visually: product tiles whose views, add to cart events and sales fill in live as the
  * links change. Rendered as the results phase of the flow in GetStartedLinkEventsPage.
  */
 
@@ -41,7 +41,7 @@ type Statuses = Record<EventId, EventStatus>;
 type MetricId = "views" | "carts" | "purchases";
 
 const METRIC_OF: Record<EventId, MetricId> = { view: "views", cart: "carts", purchase: "purchases" };
-const METRIC_LABEL: Record<MetricId, string> = { views: "Views", carts: "Add-to-carts", purchases: "Sales" };
+const METRIC_LABEL: Record<MetricId, string> = { views: "Views", carts: "Add to cart", purchases: "Sales" };
 const FEATURES: { label: string; needs: EventId }[] = [
   { label: "Trending", needs: "view" },
   { label: "Popular in search", needs: "view" },
@@ -135,7 +135,7 @@ export default function LinkAndSeeResults({
         const st = statuses[e.id];
         const value =
           st.state === "estimated"
-            ? `~${ESTIMATE_COVERAGE}% estimated from add-to-carts until orders list their products`
+            ? `~${ESTIMATE_COVERAGE}% estimated from add to cart events until orders list their products`
             : st.state === "noProductInfo"
               ? "Waiting on your tech team to add products to orders"
               : st.state === "notReceived"
@@ -212,7 +212,7 @@ function OutcomeCard({ statuses, baseline }: { statuses: Statuses; baseline: Sta
           <p className="text-xs font-medium text-muted-foreground">What your products get</p>
           <h2 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
             {flowing === 3
-              ? "Every product gets views, add-to-carts and sales"
+              ? "Every product gets views, add to cart events and sales"
               : flowing === 0
                 ? "Your products don’t get any numbers yet"
                 : `Your products get ${flowing} of 3 numbers`}

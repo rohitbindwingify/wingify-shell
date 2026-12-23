@@ -1,7 +1,7 @@
 /**
  * Commerce → Get started → "Link events to products" — VERSION 4 · Live storefront.
  * Reimagined from scratch. One screen, four moments:
- *   1. idle     – the three shopper signals (product views, add-to-carts, purchases) are drawn as wires
+ *   1. idle     – the three shopper signals (product views, add to cart events, purchases) are drawn as wires
  *                 from analytics to the Louis Vuitton catalog, not connected yet.
  *   2. linking  – "Connect the dots": each wire fills in turn and the storefront lights up.
  *   3. review   – open a wire to read and edit its rule as a sentence, checked live on
@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ExternalLink,
+  Link2,
   ArrowRight,
   Check,
   CheckCircle2,
@@ -62,6 +63,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import UseCasePill from "./UseCasePill";
 import {
   CATALOG_FIELDS,
   CLEANUPS,
@@ -71,7 +73,6 @@ import {
   OK_RATE,
   PREVIEW_PRODUCTS,
   type PreviewProduct,
-  SCENARIOS,
   TECH_MESSAGE,
   FIX_INSTRUCTIONS,
   bestRule,
@@ -100,10 +101,17 @@ const CATALOG_SIZE = "4,860";
 const fmt = (n: number) => n.toLocaleString("en-US");
 
 /** Shopper-language name for each signal. */
-const SIGNAL: Record<EventId, { icon: typeof Eye; unit: string; metric: "views" | "carts" | "purchases" }> = {
-  view: { icon: Eye, unit: "views", metric: "views" },
-  cart: { icon: ShoppingCart, unit: "add-to-carts", metric: "carts" },
-  purchase: { icon: Receipt, unit: "purchases", metric: "purchases" },
+/**
+ * How each event reads in copy. unit: after a number ("4,210 add to cart events").
+ * many / one: inside a sentence ("You skipped add to cart events", "Link each add to cart event").
+ */
+const SIGNAL: Record<
+  EventId,
+  { icon: typeof Eye; unit: string; many: string; one: string; metric: "views" | "carts" | "purchases" }
+> = {
+  view: { icon: Eye, unit: "views", many: "product views", one: "product view", metric: "views" },
+  cart: { icon: ShoppingCart, unit: "add to cart events", many: "add to cart events", one: "add to cart event", metric: "carts" },
+  purchase: { icon: Receipt, unit: "purchases", many: "purchases", one: "purchase", metric: "purchases" },
 };
 
 const PRICE: Record<string, number> = Object.fromEntries(
@@ -404,23 +412,8 @@ function Standalone() {
         setRun((r) => r + 1);
       }} />
 
-      {/* Prototype-only: jump to a use case. Sits above the Version pill. */}
-      <div className="fixed bottom-[68px] right-5 z-50 flex items-center gap-1 rounded-full border border-border bg-popover py-1 pl-4 pr-1 text-popover-foreground shadow-lg">
-        <span className="text-xs text-muted-foreground">Use case</span>
-        <Select value={scenario} onValueChange={(v) => pick(v as ScenarioId)}>
-          <SelectTrigger className="h-8 w-44 rounded-full border-0 bg-transparent text-xs shadow-none">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end" side="top">
-            {SCENARIOS.map((s) => (
-              <SelectItem key={s.id} value={s.id} className="text-xs">
-                <span className="font-medium">{s.label}</span>
-                <span className="block text-muted-foreground">{s.note}</span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {/* Prototype-only: jump to a use case. Drag the grip to move it anywhere on the page. */}
+      <UseCasePill value={scenario} onChange={pick} defaultClassName="bottom-[68px] right-5" />
     </>
   );
 }
@@ -463,10 +456,39 @@ function Experience({
   );
   const [phase, setPhase] = useState<Phase>(analytics ? entry : "idle");
   const [revealed, setRevealed] = useState(entry === "review" || entry === "live" ? 3 : 0);
-  const [rules, setRules] = useState<Partial<Record<EventId, Rule>>>(() =>
-    Object.fromEntries(events.filter((e) => e.detected).map((e) => [e.id, e.detected!]))
-  );
+  /**
+   * Add to cart and purchases both carry the products' own properties (item ID, item name…),
+   * so they share one pair: linking either one links the other, when the other sends that property.
+   */
+  const partnerRule = (from: EventId, r: Rule): [EventId, Rule] | undefined => {
+    const to: EventId | undefined = from === "cart" ? "purchase" : from === "purchase" ? "cart" : undefined;
+    if (!to) return undefined;
+    const path = events.find((e) => e.id === from)?.keys.find((k) => k.id === r.key)?.path;
+    const key = events.find((e) => e.id === to)?.keys.find((k) => k.path === path);
+    return key ? [to, { ...r, key: key.id }] : undefined;
+  };
+  const withPartner = (all: Partial<Record<EventId, Rule>>, id: EventId, r: Rule) => {
+    const p = partnerRule(id, r);
+    return { ...all, [id]: r, ...(p ? { [p[0]]: p[1] } : {}) };
+  };
+  const [rules, setRules] = useState<Partial<Record<EventId, Rule>>>(() => {
+    const start: Partial<Record<EventId, Rule>> = Object.fromEntries(
+      events.filter((e) => e.detected).map((e) => [e.id, e.detected!])
+    );
+    /* One of the two detected, the other not: the detected pair links both. */
+    for (const id of ["cart", "purchase"] as EventId[]) {
+      const p = start[id] && partnerRule(id, start[id]!);
+      if (p && !start[p[0]]) start[p[0]] = p[1];
+    }
+    return start;
+  });
   const [extras, setExtras] = useState<Partial<Record<EventId, Extras>>>({});
+  /** Fixes added to the shared pair apply to both events too. */
+  const setExtrasFor = (id: EventId, x: Extras) =>
+    setExtras((all) => {
+      const to = id === "cart" ? "purchase" : id === "purchase" ? "cart" : undefined;
+      return { ...all, [id]: x, ...(to && rules[to] && partnerRule(id, rules[id]!) ? { [to]: x } : {}) };
+    });
   /** "Auto-link not sure": the user shows us every match in one form. Null = regular rows. */
   const [teachAt, setTeachAt] = useState<number | null>(scenario === "notConfident" ? 0 : null);
   const [estimate, setEstimate] = useState(false);
@@ -474,12 +496,7 @@ function Experience({
   /** Open rows. Rows detection couldn't link start open, so the match dropdowns show upfront. */
   const [openIds, setOpenIds] = useState<EventId[]>(() =>
     events
-      .filter(
-        (e) =>
-          (!e.detected && e.volume > 0) ||
-          // Mixed confidence: rows we linked but are less sure about start open, pointing to the quick check.
-          (scenario === "mixedConfidence" && !!e.detected && rateFor(e, e.detected) < GOOD_RATE)
-      )
+      .filter((e) => !e.detected && e.volume > 0)
       .map((e) => e.id)
       // One row open at a time: start with the first that needs the user, the next opens once it's done.
       .slice(0, 1)
@@ -567,7 +584,7 @@ function Experience({
         </h1>
         {phase === "live" ? (
           <p className="mt-3 text-base leading-relaxed text-muted-foreground">
-            Every view, add-to-cart and sale on louisvuitton.com now lands on the right product, across all{" "}
+            Every view, add to cart and sale on louisvuitton.com now lands on the right product, across all{" "}
             {CATALOG_SIZE} of them. We re-check every day.
           </p>
         ) : events.some((e) => statuses[e.id].state === "unset" && !e.suggested) ? (
@@ -617,7 +634,7 @@ function Experience({
               rules={rules}
               customFields={customFields}
               onRule={(id, r) => {
-                setRules((x) => ({ ...x, [id]: r }));
+                setRules((x) => withPartner(x, id, r));
                 setSkipped((x) => ({ ...x, [id]: false }));
               }}
               onAddKey={(id, k) => setCustomKeys((all) => ({ ...all, [id]: [...(all[id] ?? []), k] }))}
@@ -699,11 +716,18 @@ function Experience({
                         status={statuses[e.id]}
                         rule={rules[e.id]}
                         extras={extras[e.id] ?? NO_EXTRAS}
-                        onExtras={(x) => setExtras((all) => ({ ...all, [e.id]: x }))}
+                        onExtras={(x) => setExtrasFor(e.id, x)}
+                        sharedWith={
+                          rules[e.id] && partnerRule(e.id, rules[e.id]!)
+                            ? e.id === "cart"
+                              ? "Purchases use"
+                              : "Add to cart uses"
+                            : undefined
+                        }
                         estimate={estimate}
                         cartUsable={hasNumbers(statuses.cart)}
                         onRule={(r) => {
-                          setRules((x) => ({ ...x, [e.id]: r }));
+                          setRules((x) => withPartner(x, e.id, r));
                           // A match just confirmed: move on to the next row that still needs the user.
                           if (statuses[e.id].state === "unset") {
                             const next = events
@@ -748,7 +772,7 @@ function Experience({
               ) : phase === "linking" ? (
                 <p className="flex items-center gap-2 text-sm text-muted-foreground">
                   <RefreshCw className="size-4 animate-spin" aria-hidden />
-                  Linking {events[Math.min(revealed, events.length - 1)].label.toLowerCase()} to your products…
+                  Linking {SIGNAL[events[Math.min(revealed, events.length - 1)].id].many} to your products…
                 </p>
               ) : phase === "review" ? (
                 <>
@@ -1671,7 +1695,7 @@ const QUALITY: Record<State, { label: string; hint: string; tone: BadgeTone }> =
   noProductInfo: { label: "Waiting for fix", hint: "Nothing can be linked until your tracking sends the products", tone: "cherry" },
   notReceived: { label: "Not tracked yet", hint: "We don’t receive these events", tone: "cherry" },
   tooFew: { label: "Too early to tell", hint: "Not enough data yet to judge", tone: "neutral" },
-  estimated: { label: "Estimated", hint: "Rebuilt from add-to-carts until it’s fixed", tone: "ocean" },
+  estimated: { label: "Estimated", hint: "Rebuilt from add to cart events until it’s fixed", tone: "ocean" },
   skipped: { label: "Skipped", hint: "Products won’t get this number", tone: "neutral" },
   unset: { label: "Needs improvement", hint: "We couldn’t link these on our own", tone: "cherry" },
 };
@@ -1765,7 +1789,7 @@ function Lane({
             ) : status.state === "noProductInfo" ? (
               "Purchases came without product details"
             ) : status.state === "notReceived" ? (
-              <>We don’t receive {event.label.toLowerCase()} yet</>
+              <>We don’t receive {SIGNAL[event.id].many} yet</>
             ) : status.state === "skipped" ? (
               "Products won’t get this number"
             ) : status.state === "unset" ? (
@@ -1773,7 +1797,7 @@ function Lane({
                 {fmt(event.volume)} in the last 30 days · {event.suggested ? "we picked a pair for you to check" : "not linked to products yet"}
               </>
             ) : status.state === "estimated" ? (
-              "Estimated from add-to-carts"
+              "Estimated from add to cart events"
             ) : showCounts ? (
               <>
                 Product found for <span className="font-medium text-foreground">{fmt(linked)}</span> of {fmt(event.volume)} {sig.unit}
@@ -1859,12 +1883,15 @@ function LaneDetail({
   customFields,
   onAddKey,
   onAddField,
+  sharedWith,
 }: {
   event: EventSetup;
   status: Status;
   rule?: Rule;
   extras: Extras;
   onExtras: (x: Extras) => void;
+  /** The other event that uses this same pair (add to cart ↔ purchases). */
+  sharedWith?: string;
   estimate: boolean;
   cartUsable: boolean;
   onRule: (r: Rule) => void;
@@ -1877,7 +1904,7 @@ function LaneDetail({
   if (status.state === "skipped") {
     return (
       <div className="flex items-center justify-between gap-4 text-sm">
-        <p className="text-muted-foreground">You skipped {event.label.toLowerCase()}. Products won’t get this number.</p>
+        <p className="text-muted-foreground">You skipped {SIGNAL[event.id].many}. Products won’t get this number.</p>
         <Button variant="outline" size="sm" onClick={() => onSkip(false)}>
           <RotateCcw aria-hidden /> Undo
         </Button>
@@ -1888,7 +1915,7 @@ function LaneDetail({
     return (
       <div className="space-y-4 text-sm">
         <p className="max-w-xl leading-relaxed text-muted-foreground">
-          We haven’t received any {event.label.toLowerCase()} from louisvuitton.com in the last 30 days.
+          We haven’t received any {SIGNAL[event.id].many} from louisvuitton.com in the last 30 days.
           Your tech team can start sending <code className="rounded bg-muted px-1 font-mono text-xs">{event.rawName}</code>, or
           you can skip it for now.
         </p>
@@ -1912,6 +1939,7 @@ function LaneDetail({
       customFields={customFields}
       onAddKey={onAddKey}
       onAddField={onAddField}
+      sharedWith={sharedWith}
     />
   ) : null;
   if (status.state === "unset") return <RulePicker event={event} customFields={customFields} onRule={onRule} suggested={event.suggested} />;
@@ -1975,7 +2003,7 @@ function RulePicker({
     <div>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-foreground">Link each {event.label.toLowerCase().replace(/s$/, "")} to a product</p>
+          <p className="text-sm font-medium text-foreground">Link each {SIGNAL[event.id].one} to a product</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {suggested
               ? "Check the pair we picked, or choose another. Then click Use this pair."
@@ -2059,6 +2087,7 @@ function SentenceBuilder({
   customFields,
   onAddKey,
   onAddField,
+  sharedWith,
 }: {
   event: EventSetup;
   status: Status;
@@ -2069,6 +2098,7 @@ function SentenceBuilder({
   customFields: CustomField[];
   onAddKey: (k: KeyOption) => void;
   onAddField: (cf: CustomField) => void;
+  sharedWith?: string;
 }) {
   const [customOpen, setCustomOpen] = useState(false);
   const [propOpen, setPropOpen] = useState(false);
@@ -2128,7 +2158,7 @@ function SentenceBuilder({
       <div>
         <div className="mb-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-        <p className="text-sm font-medium text-foreground">Link each {event.label.toLowerCase().replace(/s$/, "")} to a product</p>
+        <p className="text-sm font-medium text-foreground">Link each {SIGNAL[event.id].one} to a product</p>
         <p className="mt-0.5 text-xs text-muted-foreground">
           Pick the property from {SOURCE.name} that equals a field in your catalog. Now:{" "}
           <span className="font-medium text-foreground">{key ? lowerWords(key.label) : "value"}</span> ={" "}
@@ -2137,6 +2167,12 @@ function SentenceBuilder({
           </span>
           .
         </p>
+        {sharedWith && (
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">
+            <Link2 className="size-3.5 shrink-0" aria-hidden />
+            {sharedWith} this same pair. Changes here apply there too.
+          </p>
+        )}
         </div>
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-start gap-x-3 gap-y-5 rounded-xl bg-muted/50 p-4">
@@ -2303,8 +2339,8 @@ function SentenceBuilder({
         }));
         return (
           <div className="rounded-xl border border-border bg-background px-4 pt-3">
-            <div className="flex flex-wrap items-baseline gap-x-2 pb-2 text-sm">
-              <span className="flex items-center gap-1.5 self-center font-semibold text-foreground">
+            <div className="flex flex-wrap items-center gap-x-2 pb-2 text-sm">
+              <span className="flex items-center gap-1.5 font-semibold text-foreground">
                 {unknown > 0 && <AlertTriangle className="size-4 shrink-0 text-warning-fg" aria-hidden />}
                 {/* The count sits in a badge, so it reads as a count, not a code. */}
                 {unknown > 0 && (
@@ -2312,7 +2348,7 @@ function SentenceBuilder({
                     {fmt(unknown)}
                   </Badge>
                 )}
-                {event.label} with no product found
+                <span className="first-letter:uppercase">{SIGNAL[event.id].many}</span> with no product found
               </span>
               {delta !== 0 && (
                 <span className={cn("text-xs font-medium", delta > 0 ? "text-success-fg" : "text-danger-fg")}>
@@ -2322,7 +2358,7 @@ function SentenceBuilder({
               )}
             </div>
             {unknown === 0 || gaps.length === 0 ? (
-              <p className="pb-3 text-xs text-muted-foreground">Every {sig.unit.replace(/s$/, "")} is linked to a product.</p>
+              <p className="pb-3 text-xs text-muted-foreground">Every {sig.one} is linked to a product.</p>
             ) : (
               <ul className="divide-y divide-border border-t border-border">
                 {/* Fixable first; the ones nobody can fix go last, greyed out. */}
@@ -2386,7 +2422,7 @@ function SentenceBuilder({
 
       {status.state === "tooFew" && (
         <p className="text-sm text-muted-foreground">
-          Only {fmt(event.volume)} {event.label.toLowerCase()} so far. We need {MIN_EVENTS} to be sure the
+          Only {fmt(event.volume)} {SIGNAL[event.id].many} so far. We need {MIN_EVENTS} to be sure the
           rule works, and keep measuring as data comes in.
         </p>
       )}
@@ -2968,7 +3004,7 @@ function QuickCheck({
         <CheckCircle2 className="mx-auto size-10 text-success-fg" aria-hidden />
         <div>
           <DialogTitle>Thanks, all checked</DialogTitle>
-          <DialogDescription className="mt-1">We use your answers to link {event.label.toLowerCase()} better.</DialogDescription>
+          <DialogDescription className="mt-1">We use your answers to link {SIGNAL[event.id].many} better.</DialogDescription>
         </div>
         <div className="mx-auto grid max-w-sm grid-cols-3 gap-3">
           {[
@@ -3009,7 +3045,7 @@ function QuickCheck({
         <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border px-4 py-6 text-center">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">From {SOURCE.name}</p>
           <code className="break-all font-mono text-sm text-foreground">{m.value}</code>
-          <p className="text-xs text-muted-foreground">A shopper’s {SIGNAL[event.id].unit.replace(/s$/, "")}</p>
+          <p className="text-xs text-muted-foreground">A shopper’s {SIGNAL[event.id].one}</p>
         </div>
         <span className="flex items-center justify-center text-sm text-muted-foreground" aria-hidden>
           =?
@@ -3113,7 +3149,7 @@ function CheckLinks({
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium text-foreground">Check that the links are right</span>
           <span className="block text-xs text-muted-foreground">
-            See which product each {sig.unit.replace(/s$/, "")} was linked to
+            See which product each {sig.one} was linked to
           </span>
         </span>
         <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
@@ -4094,13 +4130,19 @@ function LiveBanner({
 /* ------------------------------------------------------------------ storefront preview */
 
 type Signal = "views" | "add-to-carts" | "purchases";
+/** How each signal reads on the product page preview. */
+const SIGNAL_TEXT: Record<Signal, string> = {
+  views: "product views",
+  "add-to-carts": "add to cart events",
+  purchases: "purchases",
+};
 
 type Check =
   | { kind: "linked"; value: number; estimated: boolean }
   | { kind: "missing"; reason: string; sample?: string }
   | { kind: "pending" };
 
-/** How one product's views, add-to-carts and purchases link, given the event-level statuses. */
+/** How one product's views, add to cart events and purchases link, given the event-level statuses. */
 function checkProduct(p: PreviewProduct, visible: Record<EventId, Status | undefined>): Record<Signal, Check> {
   const one = (raw: number, s: Status | undefined, miss?: { sample: string; reason: string }): Check => {
     if (!s) return { kind: "pending" };
@@ -4119,7 +4161,7 @@ function checkProduct(p: PreviewProduct, visible: Record<EventId, Status | undef
 
 const SIGNAL_ROWS: { sig: Signal; label: string; Icon: typeof Eye }[] = [
   { sig: "views", label: "Views", Icon: Eye },
-  { sig: "add-to-carts", label: "Add-to-carts", Icon: ShoppingCart },
+  { sig: "add-to-carts", label: "Add to cart", Icon: ShoppingCart },
   { sig: "purchases", label: "Purchases", Icon: Receipt },
 ];
 
@@ -4341,7 +4383,7 @@ function Enriched({
 function SourceTag({ on, from }: { on: boolean; from: Signal }) {
   if (!on) return null;
   return (
-    <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">from {from}</span>
+    <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">from {SIGNAL_TEXT[from]}</span>
   );
 }
 
@@ -4352,7 +4394,7 @@ function Waiting({ from, idle, note }: { from: Signal; idle: boolean; note?: Not
     <div className="flex items-start gap-2 rounded-lg border border-dashed border-border px-2.5 py-1.5 text-xs text-muted-foreground">
       <Link2Off className="mt-px size-3.5 shrink-0" aria-hidden />
       <span className="min-w-0">
-        {idle ? `Appears once ${from} are linked` : (note?.text ?? `Waiting for ${from} to be linked`)}
+        {idle ? `Appears once ${SIGNAL_TEXT[from]} are linked` : (note?.text ?? `Waiting for ${SIGNAL_TEXT[from]} to be linked`)}
         {note && !idle && (
           <span className="mt-0.5 block">
             {note.why}

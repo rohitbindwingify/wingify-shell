@@ -1,6 +1,6 @@
 /**
  * Commerce → Get started → "Link events to products".
- * Matches shopper events (views, add-to-carts, purchases) to catalog products so every
+ * Matches shopper events (views, add to cart events, purchases) to catalog products so every
  * product gets its own numbers. Dummy data in src/data/commerceEventLinking.ts; a "Preview
  * state" select switches between store scenarios so every state can be reviewed.
  *
@@ -69,6 +69,7 @@ import LinkEventsV1 from "./GetStartedLinkEventsV1";
 import LinkAndSeeResults from "./GetStartedLinkEventsV3";
 import LinkEventsV4 from "./GetStartedLinkEventsV4";
 import { cn } from "@/lib/utils";
+import UseCasePill from "./UseCasePill";
 import {
   CATALOG_FIELDS,
   CLEANUPS,
@@ -76,7 +77,6 @@ import {
   GOOD_RATE,
   MIN_EVENTS,
   OK_RATE,
-  SCENARIOS,
   TECH_MESSAGE,
   bestRule,
   eventsFor,
@@ -108,7 +108,7 @@ const UNLOCKS: Record<EventId, string[]> = {
 };
 
 /** Unit used in impact copy ("+2,200 views"). */
-const UNIT: Record<EventId, string> = { view: "views", cart: "add-to-carts", purchase: "orders" };
+const UNIT: Record<EventId, string> = { view: "views", cart: "add to cart events", purchase: "orders" };
 
 /** How each cleanup reads as a problem in the shopper data. */
 const PROBLEM: Record<CleanupId, string> = {
@@ -329,7 +329,7 @@ function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
                 </h1>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                   Your analytics tells us what shoppers do. Your catalog lists what you sell. We match
-                  the two, so every product gets its own views, add-to-carts and sales.
+                  the two, so every product gets its own views, add to cart events and sales.
                 </p>
               </div>
             </div>
@@ -381,27 +381,11 @@ function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
     </div>
       {/* Prototype-only: jump to a use case. Floats bottom-right like the guide dock. */}
       {SHOW_USE_CASE && (
-      <div
-        className={cn(
-          "fixed right-5 z-50 flex items-center gap-1 rounded-full border border-border bg-popover py-1 pl-4 pr-1 text-popover-foreground shadow-lg",
-          SHOW_VERSION_SWITCHER ? "bottom-[68px]" : "bottom-5"
-        )}
-      >
-        <span className="text-xs text-muted-foreground">Use case</span>
-        <Select value={scenario} onValueChange={(v) => changeScenario(v as ScenarioId)}>
-          <SelectTrigger className="h-8 w-44 rounded-full border-0 bg-transparent text-xs shadow-none">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end" side="top">
-            {SCENARIOS.map((s) => (
-              <SelectItem key={s.id} value={s.id} className="text-xs">
-                <span className="font-medium">{s.label}</span>
-                <span className="block text-muted-foreground">{s.note}</span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <UseCasePill
+        value={scenario}
+        onChange={changeScenario}
+        defaultClassName={SHOW_VERSION_SWITCHER ? "bottom-[68px] right-5" : "bottom-5 right-5"}
+      />
       )}
     </div>
   );
@@ -701,7 +685,7 @@ function Overview({ groups, onOpen }: { groups: SetupGroup[]; onOpen: (label: st
 
 function EnrichIntro({ onStart, onLater }: { onStart: () => void; onLater: () => void }) {
   const how = [
-    { title: "We read your last 30 days of events", body: "Product views, add-to-carts and purchases from your analytics." },
+    { title: "We read your last 30 days of events", body: "Product views, add to cart events and purchases from your analytics." },
     { title: "We match them to your 4,860 products", body: "We try each value in the events against your catalog and keep the one that matches best." },
     { title: "You review what to fix", body: "Most stores need nothing. If something can be better, we show it with one fix each." },
   ];
@@ -836,7 +820,7 @@ function AnalyticsMissing() {
 function Detecting({ onDone }: { onDone: () => void }) {
   const rows = [
     { label: "Product views", detail: "Trying 3 values on 10,000 events" },
-    { label: "Add-to-carts", detail: "Trying 2 values on 4,210 events" },
+    { label: "Add to cart", detail: "Trying 2 values on 4,210 events" },
     { label: "Purchases", detail: "Looking for products in 1,597 orders" },
   ];
   const [doneCount, setDoneCount] = useState(0);
@@ -1147,7 +1131,7 @@ function LinkingResults({
                   const st = statuses[e.id];
                   const value =
                     st.state === "estimated"
-                      ? `~${ESTIMATE_COVERAGE}% estimated from add-to-carts until orders list their products`
+                      ? `~${ESTIMATE_COVERAGE}% estimated from add to cart events until orders list their products`
                       : st.state === "noProductInfo"
                         ? "Waiting on your tech team to add products to orders"
                         : st.state === "notReceived"
@@ -1443,18 +1427,18 @@ function NoProductsFix({
 
       <div className="mt-4 flex items-start gap-4 rounded-lg bg-muted/40 px-4 py-3">
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-foreground">Meanwhile, estimate from add-to-carts</p>
+          <p className="text-sm font-medium text-foreground">Meanwhile, estimate from add to cart events</p>
           <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
             {cartUsable
               ? `When a visit ends in an order, we count what was added to cart in that visit as bought. Covers about ${ESTIMATE_COVERAGE}% of orders, and every number is marked “Estimated”.`
-              : "Needs add-to-carts to be linked first."}
+              : "Needs add to cart events to be linked first."}
           </p>
         </div>
         <Switch
           checked={estimate}
           onCheckedChange={onEstimateChange}
           disabled={!cartUsable}
-          aria-label="Estimate purchases from add-to-carts"
+          aria-label="Estimate purchases from add to cart events"
         />
       </div>
     </FixCard>
@@ -1544,7 +1528,7 @@ function WorkingRow({
             {testing
               ? " · testing…"
               : estimated
-                ? ` · ~${ESTIMATE_COVERAGE}% estimated from add-to-carts`
+                ? ` · ~${ESTIMATE_COVERAGE}% estimated from add to cart events`
                 : ` · ${status.rate}% of ${fmt(event.volume)} linked`}
           </span>
         </p>

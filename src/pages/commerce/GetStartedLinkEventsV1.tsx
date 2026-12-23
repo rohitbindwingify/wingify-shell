@@ -1,7 +1,7 @@
 /**
  * Commerce → Get started → "Link events to products" — VERSION 1 (the original per-event
  * card layout, kept for comparison). Rendered by GetStartedLinkEventsPage's version switch.
- * Matches shopper events (views, add-to-carts, purchases) to catalog products so every
+ * Matches shopper events (views, add to cart events, purchases) to catalog products so every
  * product gets its own numbers. Rules are detected automatically and re-tested on every
  * change. Dummy data in src/data/commerceEventLinking.ts; a "Preview" select switches
  * between store scenarios so every state can be reviewed.
@@ -122,7 +122,7 @@ export default function LinkEventsV1() {
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             Your analytics tells us what shoppers do. Your catalog lists what you sell. We match
-            the two, so every product gets its own views, add-to-carts and sales.
+            the two, so every product gets its own views, add to cart events and sales.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -226,7 +226,7 @@ function AnalyticsMissing() {
 function Detecting({ onDone }: { onDone: () => void }) {
   const rows = [
     { label: "Product views", detail: "Trying 3 values on 10,000 events" },
-    { label: "Add-to-carts", detail: "Trying 2 values on 4,210 events" },
+    { label: "Add to cart", detail: "Trying 2 values on 4,210 events" },
     { label: "Purchases", detail: "Looking for products in 1,597 orders" },
   ];
   const [doneCount, setDoneCount] = useState(0);
@@ -979,18 +979,18 @@ export function NoProductInfoBody({
 
         <div className="flex flex-col rounded-lg border border-border p-4">
           <div className="flex items-start justify-between gap-3">
-            <p className="text-sm font-medium text-foreground">Estimate from add-to-carts meanwhile</p>
+            <p className="text-sm font-medium text-foreground">Estimate from add to cart events meanwhile</p>
             <Switch
               checked={estimate}
               onCheckedChange={onEstimateChange}
               disabled={!cartUsable}
-              aria-label="Estimate purchases from add-to-carts"
+              aria-label="Estimate purchases from add to cart events"
             />
           </div>
           <p className="mt-1 flex-1 text-sm text-muted-foreground">
             {cartUsable
               ? `When a visit ends in an order, we count the products added to cart in that visit as bought. About ${ESTIMATE_COVERAGE}% of orders can be estimated this way.`
-              : "Needs add-to-carts to be linked first. Fix them above to turn this on."}
+              : "Needs add to cart events to be linked first. Fix them above to turn this on."}
           </p>
           {estimate && (
             <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
@@ -1161,7 +1161,7 @@ function ProductsPreview({ statuses }: { statuses: Record<EventId, EventStatus> 
   const purchasesOn = has("purchase") || estimated;
   const cols: { id: string; label: string; on: boolean }[] = [
     { id: "views", label: "Views", on: has("view") },
-    { id: "carts", label: "Add-to-carts", on: has("cart") },
+    { id: "carts", label: "Add to cart", on: has("cart") },
     { id: "purchases", label: "Purchases", on: purchasesOn },
     { id: "revenue", label: "Revenue", on: purchasesOn },
   ];
@@ -1214,7 +1214,7 @@ function ProductsPreview({ statuses }: { statuses: Record<EventId, EventStatus> 
           <Badge tone="ocean" size="sm" className="shrink-0">
             Estimated
           </Badge>
-          “~” numbers are rebuilt from add-to-carts, not real orders.
+          “~” numbers are rebuilt from add to cart events, not real orders.
         </p>
       )}
     </section>

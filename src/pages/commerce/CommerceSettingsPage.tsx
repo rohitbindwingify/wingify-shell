@@ -326,11 +326,11 @@ function EnrichmentCard({
                 <>
                   Shopper events from{" "}
                   <span className="font-medium text-foreground">{list(enrichment.pending)}</span> aren't linked to your
-                  products yet, so they don't count toward each product's views, add-to-carts and sales.
+                  products yet, so they don't count toward each product's views, add to cart events and sales.
                 </>
               ) : (
                 <>
-                  Product views, add-to-carts and purchases from{" "}
+                  Product views, add to cart events and purchases from{" "}
                   <span className="font-medium text-foreground">{list(analytics)}</span> are linked to the 4,860
                   products in <span className="font-medium text-foreground">{list(catalog)}</span>.
                 </>
@@ -648,7 +648,7 @@ function DetailsStep({ onCancel, onNext }: { onCancel: () => void; onNext: () =>
 
 const FOUND_EVENTS = [
   { label: "Product views", count: "10,000" },
-  { label: "Add-to-carts", count: "4,210" },
+  { label: "Add to cart", count: "4,210" },
   { label: "Purchases", count: "1,597" },
 ];
 
