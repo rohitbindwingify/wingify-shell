@@ -358,6 +358,10 @@ type Embedded = {
   onLive: () => void;
   /** Open the product page preview from the start (Settings does; Get started doesn't). */
   previewOpen?: boolean;
+  /** Name for the footer button: Settings says "Save" (it saves and goes back), Get started "Continue". */
+  doneLabel?: string;
+  /** Open straight on the results, without the "reading your events" loader (Settings, already linked). */
+  skipLoader?: boolean;
 };
 
 export default function LinkEventsV4({ embedded }: { embedded?: Embedded }) {
@@ -370,6 +374,8 @@ export default function LinkEventsV4({ embedded }: { embedded?: Embedded }) {
         onLinked={embedded.onLinked}
         onLive={embedded.onLive}
         initialPreviewOpen={embedded.previewOpen}
+        doneLabel={embedded.doneLabel}
+        skipLoader={embedded.skipLoader}
         embedded
       />
     );
@@ -424,6 +430,8 @@ function Experience({
   onLive,
   embedded,
   initialPreviewOpen = false,
+  doneLabel = "Continue",
+  skipLoader = false,
 }: {
   scenario: ScenarioId;
   entry: Phase;
@@ -432,6 +440,8 @@ function Experience({
   onLive?: () => void;
   embedded?: boolean;
   initialPreviewOpen?: boolean;
+  doneLabel?: string;
+  skipLoader?: boolean;
 }) {
   const analytics = scenario !== "noAnalytics";
   const baseEvents = useMemo(() => eventsFor(scenario === "detecting" ? "typical" : scenario), [scenario]);
@@ -475,7 +485,7 @@ function Experience({
   /** The product page preview is closed until the user asks to see it. */
   const [previewOpen, setPreviewOpen] = useState(initialPreviewOpen);
   /** Every time the page opens: a card-sized loader while we read the events and compare them to the catalog. */
-  const [loading, setLoading] = useState(analytics);
+  const [loading, setLoading] = useState(analytics && !skipLoader);
 
   const statuses = Object.fromEntries(
     events.map((e) => {
@@ -525,8 +535,11 @@ function Experience({
     events.map((e, i) => [e.id, shown(i) ? statuses[e.id] : undefined])
   ) as Record<EventId, Status | undefined>;
 
-  /** Next unlocks only when every row is at least "Works, could be better". */
+  /** Continue unlocks when every row is at least "Works, could be better", or waits for a tracking fix. */
   const usable = events.filter((e) => ["good", "improve"].includes(statuses[e.id].state)).length;
+  /** Events without product info can only be fixed in the store's tracking, so they don't hold the user here. */
+  const waiting = events.filter((e) => ["noProductInfo", "estimated"].includes(statuses[e.id].state));
+  const canContinue = usable + waiting.length === events.length;
 
   return (
     <div className={cn("[container-type:inline-size]", !embedded && "px-12 pb-28 pt-8")}>
@@ -617,9 +630,10 @@ function Experience({
               }}
             />
           ) : (
-          <section className="flex flex-1 flex-col rounded-2xl border border-border bg-background [container-type:inline-size]">
+          /* One outline in the page colour holds the top bar, a separate white card per event, and the bottom bar. */
+          <section className="flex flex-1 flex-col overflow-clip rounded-lg border border-border bg-canvas [container-type:inline-size]">
             {/* Stays on top while scrolling, with the open event's header right under it. */}
-            <div className="sticky top-0 z-20 flex h-[65px] flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-t-2xl border-b border-border bg-background px-6 text-xs text-muted-foreground">
+            <div className="sticky top-0 z-20 flex h-[65px] flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-canvas px-4 text-xs text-muted-foreground">
               {analytics ? (
                 <span className="flex items-center gap-1.5">
                   <span className="size-1.5 rounded-full bg-success-solid" aria-hidden />
@@ -653,8 +667,13 @@ function Experience({
 
             {(() => {
               const row = (e: EventSetup, i: number) => (
-                <li key={e.id}>
-                  <div className={cn(openIds.includes(e.id) && ready && "sticky top-[65px] z-10 bg-background shadow-sm")}>
+                <li key={e.id} className="overflow-clip rounded-lg border border-border bg-background">
+                  <div
+                    className={cn(
+                      openIds.includes(e.id) && ready && // The shadow is the card's top edge while its header is pinned under the bar.
+                        "sticky top-[66px] z-10 bg-background shadow-[0_-1px_0_0_var(--border)]"
+                    )}
+                  >
                   <Lane
                     event={e}
                     status={visible[e.id]}
@@ -666,7 +685,7 @@ function Experience({
                   />
                   </div>
                   {openIds.includes(e.id) && ready && (
-                    <div className="border-t border-dashed border-border bg-muted/30 px-6 py-6">
+                    <div className="border-t border-dashed border-border bg-canvas px-6 py-6">
                       <LaneDetail
                         event={e}
                         status={statuses[e.id]}
@@ -694,11 +713,11 @@ function Experience({
                     </div>
                   )}
                 </li>);
-              return <ul className="divide-y divide-border">{events.map((e, i) => row(e, i))}</ul>;
+              return <ul className="space-y-3 px-4">{events.map((e, i) => row(e, i))}</ul>;
             })()}
 
             {/* Footer: the one action of the moment. Stays on screen at the bottom. */}
-            <div className="sticky bottom-0 z-20 mt-auto flex min-h-[77px] flex-wrap items-center justify-between gap-4 rounded-b-2xl border-t border-border bg-background px-6 py-4">
+            <div className="sticky bottom-0 z-20 flex min-h-[77px] flex-wrap items-center justify-between gap-4 bg-canvas px-4 py-4">
               {!analytics ? (
                 <>
                   <p className="text-sm text-muted-foreground">
@@ -727,7 +746,15 @@ function Experience({
                 <>
                   <p className="text-sm text-muted-foreground">
                     {usable} of {events.length} work well enough
-                    {usable < events.length && " · improve the rest to continue"}
+                    {!canContinue
+                      ? ` · improve the rest to ${doneLabel.toLowerCase()}`
+                      : waiting
+                          .map((e) =>
+                            statuses[e.id].state === "estimated"
+                              ? ` · ${e.label.toLowerCase()} are estimated for now`
+                              : ` · fix ${e.label.toLowerCase()} later`
+                          )
+                          .join("")}
                   </p>
                   <span className="ml-auto flex items-center gap-2">
                     {/* The outcome preview lives next to Next: see what changes before moving on. */}
@@ -741,9 +768,10 @@ function Experience({
                         setPhase("live");
                         onLive?.();
                       }}
-                      disabled={usable < events.length}
+                      disabled={!canContinue}
                     >
-                      Next <ArrowRight aria-hidden />
+                      {doneLabel}
+                      {doneLabel === "Continue" && <ArrowRight aria-hidden />}
                     </Button>
                   </span>
                 </>
@@ -764,7 +792,7 @@ function Experience({
         {/* Each column keeps its own height; the preview sticks while the left side scrolls. */}
         {previewOpen && !loading && (
         <div className="sticky top-6 self-start">
-        <aside className="flex max-h-[calc(100vh-6.5rem)] flex-col gap-3 overflow-y-auto rounded-2xl border border-border bg-background p-4">
+        <aside className="flex max-h-[calc(100vh-6.5rem)] flex-col gap-3 overflow-y-auto rounded-lg border border-border bg-background p-4">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-foreground">
@@ -826,7 +854,7 @@ function LoadingCard({ events, onDone }: { events: EventSetup[]; onDone: () => v
 
   return (
     <section
-      className="flex min-h-[420px] flex-1 flex-col justify-center rounded-2xl border border-border bg-background px-8 py-10"
+      className="flex min-h-[420px] flex-1 flex-col justify-center rounded-lg border border-border bg-background px-8 py-10"
       role="status"
       aria-live="polite"
     >
@@ -1632,12 +1660,25 @@ const QUALITY: Record<State, { label: string; hint: string; tone: BadgeTone }> =
   good: { label: "Ready to use", hint: "Almost every one finds its product", tone: "green" },
   improve: { label: "Works, could be better", hint: "Most find their product; a fix links more", tone: "amber" },
   low: { label: "Needs improvement", hint: "Too few find their product to be useful", tone: "cherry" },
-  noProductInfo: { label: "Needs improvement", hint: "Nothing can be linked until this is fixed", tone: "cherry" },
+  noProductInfo: { label: "Waiting for fix", hint: "Nothing can be linked until your tracking sends the products", tone: "cherry" },
   notReceived: { label: "Not tracked yet", hint: "We don’t receive these events", tone: "cherry" },
   tooFew: { label: "Too early to tell", hint: "Not enough data yet to judge", tone: "neutral" },
   estimated: { label: "Estimated for now", hint: "Rebuilt from add-to-carts until it’s fixed", tone: "ocean" },
   skipped: { label: "Skipped", hint: "Products won’t get this number", tone: "neutral" },
   unset: { label: "Needs improvement", hint: "We couldn’t link these on our own", tone: "cherry" },
+};
+
+/** The card's button answers its tag, in the same colour when there is something to fix. */
+const ACTION: Record<State, { label: string; variant: "secondary" | "warning" | "destructive" }> = {
+  good: { label: "Review", variant: "secondary" },
+  improve: { label: "Fix now", variant: "warning" },
+  low: { label: "Fix now", variant: "destructive" },
+  unset: { label: "Fix now", variant: "destructive" },
+  noProductInfo: { label: "Fix now", variant: "destructive" },
+  notReceived: { label: "Set up", variant: "secondary" },
+  tooFew: { label: "Review", variant: "secondary" },
+  estimated: { label: "Review", variant: "secondary" },
+  skipped: { label: "Review", variant: "secondary" },
 };
 
 function QualityBadge({ state, label }: { state: State; label?: string }) {
@@ -1668,122 +1709,125 @@ function Lane({
   onToggle: () => void;
 }) {
   const sig = SIGNAL[event.id];
-  const broken = status && ["noProductInfo", "notReceived"].includes(status.state);
-
   const linked = status ? Math.round((event.volume * status.rate) / 100) : 0;
   const showCounts = status && ["good", "improve", "low", "tooFew"].includes(status.state);
 
-  const Row = interactive ? "button" : "div";
+  const Icon = sig.icon;
+  const rate = !status
+    ? undefined
+    : status.state === "estimated"
+      ? ESTIMATE_COVERAGE
+      : showCounts || status.state === "noProductInfo"
+        ? status.rate
+        : undefined;
+  const { label: action, variant } = open
+    ? { label: "Close", variant: "secondary" as const }
+    : ACTION[status?.state ?? "good"];
+
   return (
-    <Row
-      {...(interactive ? { type: "button" as const, onClick: onToggle, "aria-expanded": open } : {})}
+    <div
       className={cn(
-        "group flex w-full flex-wrap items-start gap-x-4 gap-y-3 px-6 py-5 text-left",
+        "relative flex flex-wrap items-center gap-x-6 gap-y-4 px-6 py-5",
         interactive && "transition-colors hover:bg-muted/40"
       )}
     >
-      <span className="min-w-0 flex-1">
-        {/* Line 1: what it is · what it matches in the catalog */}
-        <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <span className="min-w-0">
-            <span className="text-[15px] font-semibold text-foreground">{event.label}</span>
+      {/* What it is, how good it is, and the plain count */}
+      <div className="flex min-w-[260px] flex-1 items-center gap-4">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted" aria-hidden>
+          <Icon className="size-5 text-foreground" />
+        </span>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-base font-semibold text-foreground">{event.label}</span>
+            {status && <QualityBadge state={status.state} />}
+          </div>
+          <p className="mt-0.5 text-sm text-muted-foreground" aria-live="polite">
+            {!status ? (
+              <>
+                {fmt(event.volume)} in the last 30 days · {active ? "linking to products…" : "not linked to products yet"}
+              </>
+            ) : status.state === "noProductInfo" ? (
+              "Purchases don’t list their products"
+            ) : status.state === "notReceived" ? (
+              <>We don’t receive {event.label.toLowerCase()} yet</>
+            ) : status.state === "skipped" ? (
+              "Products won’t get this number"
+            ) : status.state === "unset" ? (
+              <>
+                {fmt(event.volume)} in the last 30 days · {event.suggested ? "we picked a pair for you to check" : "not linked to products yet"}
+              </>
+            ) : status.state === "estimated" ? (
+              "Estimated from add-to-carts"
+            ) : showCounts ? (
+              <>
+                Product found for <span className="font-medium text-foreground">{fmt(linked)}</span> of {fmt(event.volume)} {sig.unit}
+              </>
+            ) : null}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-6">
+        {/* How many are linked. Coloured like the badge. */}
+        <div className="flex w-48 items-center gap-3">
+          <LinkedBar rate={rate} state={status?.state} active={active} />
+          <span
+            className={cn(
+              "w-24 shrink-0 whitespace-nowrap text-right text-sm font-semibold tabular-nums",
+              (status && RATE_TONE[status.state]?.text) ?? "text-foreground"
+            )}
+          >
+            {rate === undefined ? "–" : `${status?.state === "estimated" ? "~" : ""}${rate}% linked`}
           </span>
-          {status && (
-            <span className="flex shrink-0 items-center gap-2">
-              {showCounts && (
-                <span className="text-lg font-semibold tabular-nums text-foreground">{status.rate}%</span>
-              )}
-              <QualityBadge state={status.state} />
-            </span>
-          )}
-        </span>
-
-        {/* Line 2: the bar */}
-        <span className="mt-3 block">
-          <Wire status={status} active={active} broken={!!broken} />
-        </span>
-
-        {/* Line 3: plain counts */}
-        <span className="mt-2 flex items-baseline justify-between gap-3 text-xs text-muted-foreground" aria-live="polite">
-          {!status ? (
-            <span>
-              {fmt(event.volume)} in the last 30 days · {active ? "linking to products…" : "not linked to products yet"}
-            </span>
-          ) : status.state === "noProductInfo" ? (
-            <span className="text-danger-fg">Purchases don’t say which products were bought</span>
-          ) : status.state === "notReceived" ? (
-            <span className="text-danger-fg">We don’t receive {event.label.toLowerCase()} yet</span>
-          ) : status.state === "skipped" ? (
-            <span>Skipped</span>
-          ) : status.state === "unset" ? (
-            <span>
-              {fmt(event.volume)} in the last 30 days · {event.suggested ? "we picked a pair for you to check" : "not linked to products yet"}
-            </span>
-          ) : status.state === "estimated" ? (
-            <span>About {ESTIMATE_COVERAGE}% linked, estimated from add-to-carts</span>
-          ) : showCounts ? (
-            <>
-              <span>
-                Product found for <span className="font-semibold text-foreground">{fmt(linked)}</span> of {fmt(event.volume)} {sig.unit}
-                {status.state === "tooFew" && " · too few to be sure"}
-              </span>
-            </>
-          ) : null}
-        </span>
-      </span>
-
-      {interactive && (
-        <span className="flex basis-full items-center gap-1 whitespace-nowrap text-sm font-medium text-foreground underline-offset-4 group-hover:underline [@container(min-width:520px)]:w-40 [@container(min-width:520px)]:shrink-0 [@container(min-width:520px)]:basis-auto [@container(min-width:520px)]:justify-end [@container(min-width:520px)]:self-center [@container(min-width:520px)]:pl-2">
-          {/* Ready rows invite a look; every other row needs improving. */}
-          {open ? "Close" : status?.state === "good" ? "Review" : "Improve"}
-          <ChevronDown
-            className={cn("size-4 text-muted-foreground transition-transform", open ? "rotate-180" : "-rotate-90")}
-            aria-hidden
-          />
-        </span>
-      )}
-    </Row>
+        </div>
+        {interactive && (
+          /* The button's hit area covers the whole header. */
+          <Button
+            variant={variant}
+            size="sm"
+            className="static w-28 after:absolute after:inset-0 active:!transform-none"
+            onClick={onToggle}
+            aria-expanded={open}
+            aria-label={`${action} ${event.label.toLowerCase()}`}
+          >
+            {action}
+            <ChevronDown className={cn("transition-transform", open && "rotate-180")} aria-hidden />
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 
-function Wire({ status, active, broken }: { status?: Status; active: boolean; broken: boolean }) {
-  if (broken) {
-    return (
-      <span className="flex items-center gap-2" aria-hidden>
-        <span className="h-1.5 flex-1 rounded-full bg-danger-bg" />
-        <Link2Off className="size-4 shrink-0 text-danger-fg" />
-        <span className="h-1.5 flex-1 rounded-full border border-dashed border-border" />
-      </span>
-    );
-  }
-  if (!status || status.state === "skipped") {
-    return (
-      <span className="relative block h-1.5 overflow-hidden rounded-full border border-dashed border-border" aria-hidden>
-        {active && <span className="absolute inset-y-0 left-0 w-1/3 animate-pulse rounded-full bg-muted-foreground/40" />}
-      </span>
-    );
-  }
-  const estimated = status.state === "estimated";
-  const width = estimated ? ESTIMATE_COVERAGE : status.rate;
-  const tone =
-    status.state === "good"
-      ? "bg-success-solid"
-      : status.state === "improve"
-        ? "bg-warning-solid"
-        : status.state === "low"
-          ? "bg-danger-fg"
-          : "bg-muted-foreground";
+/** Bar and number colours, matching the status badge. */
+const RATE_TONE: Partial<Record<State, { bar: string; text: string }>> = {
+  good: { bar: "bg-success-solid", text: "text-success-fg" },
+  improve: { bar: "bg-warning-solid", text: "text-warning-fg" },
+  low: { bar: "bg-danger-fg", text: "text-danger-fg" },
+  noProductInfo: { bar: "bg-danger-fg", text: "text-danger-fg" },
+};
+
+/** Share of events linked to a product, with the number beside it. */
+function LinkedBar({ rate, state, active }: { rate?: number; state?: State; active: boolean }) {
+  const estimated = state === "estimated";
   return (
-    <span className="block h-2 overflow-hidden rounded-full bg-foreground/10" aria-hidden>
-      <span
-        className={cn("block h-full rounded-full transition-[width] duration-1000 ease-out", !estimated && tone)}
-        style={{
-          width: `${width}%`,
-          backgroundImage: estimated
-            ? "repeating-linear-gradient(135deg, var(--muted-foreground) 0 4px, transparent 4px 8px)"
-            : undefined,
-        }}
-      />
+    <span className="block h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--semantic-bg-track)]" aria-hidden>
+      {rate === undefined ? (
+        active && <span className="block h-full w-1/3 animate-pulse rounded-full bg-muted-foreground/40" />
+      ) : (
+        <span
+          className={cn(
+            "block h-full rounded-full transition-[width] duration-1000 ease-out",
+            !estimated && ((state && RATE_TONE[state]?.bar) ?? "bg-[var(--semantic-bg-track-fill)]")
+          )}
+          style={{
+            width: `${rate}%`,
+            backgroundImage: estimated
+              ? "repeating-linear-gradient(135deg, var(--semantic-bg-track-fill) 0 4px, transparent 4px 8px)"
+              : undefined,
+          }}
+        />
+      )}
     </span>
   );
 }
@@ -1928,7 +1972,7 @@ function RulePicker({
           </p>
         </div>
       </div>
-      <div className="overflow-hidden rounded-xl bg-muted/50">
+      <div className="overflow-hidden rounded-xl bg-canvas">
       <div className="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-start gap-x-3 p-4">
         <RuleColumn label="Analytics">
           <Select value={key} onValueChange={(v) => pick(v, field)}>
@@ -2084,7 +2128,7 @@ function SentenceBuilder({
         </p>
         </div>
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-start gap-x-3 gap-y-5 rounded-xl bg-muted/50 p-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-start gap-x-3 gap-y-5 rounded-xl border border-border bg-background p-4">
           <RuleColumn label="Analytics" auto={autoKey}>
             <Select value={rule.key} onValueChange={(v) => (v === CUSTOM ? setPropOpen(true) : changeKey(v))}>
               <SelectTrigger className="h-9 bg-background">
@@ -3754,7 +3798,7 @@ function MatchForm({
   const settled = (e: EventSetup) => hasNumbers(statuses[e.id]);
   const ready = events.filter(settled).length;
   return (
-    <section className="flex flex-1 flex-col rounded-2xl border border-border bg-background [container-type:inline-size]">
+    <section className="flex flex-1 flex-col rounded-lg border border-border bg-background [container-type:inline-size]">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-6 py-5">
         <div>
           <h2 className="text-lg font-semibold text-foreground">Link each signal to your catalog</h2>
@@ -3791,7 +3835,7 @@ function MatchForm({
           {ready} of {events.length} done
         </span>
         <Button disabled={ready < events.length} onClick={onDone}>
-          Next <ArrowRight aria-hidden />
+          Continue <ArrowRight aria-hidden />
         </Button>
       </div>
     </section>
@@ -3909,7 +3953,7 @@ function MatchRow({
                   </span>
                 )}
               </div>
-              <Wire status={status} active={false} broken={false} />
+              <span className="flex"><LinkedBar rate={status.rate} state={status.state} active={false} /></span>
             </div>
           )}
           {paired && found > 0 && key && field && (
@@ -3957,7 +4001,7 @@ function LiveBanner({
   onReview: () => void;
 }) {
   return (
-    <section className="flex flex-wrap items-center gap-4 rounded-2xl border border-border bg-background px-6 py-5">
+    <section className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-background px-6 py-5">
       <span className="flex size-10 items-center justify-center rounded-full bg-success-bg">
         <Check className="size-5 text-success-fg" aria-hidden />
       </span>

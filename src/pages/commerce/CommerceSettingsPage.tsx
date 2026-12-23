@@ -161,10 +161,11 @@ export default function CommerceSettingsPage() {
   if (enrichOpen) {
     return (
       <EnrichView
+        allLinked={enrichment.pending.length === 0}
         onBack={backToIntegrations}
         onLive={() => {
           setEnrichment({ lastChecked: "just now", pending: [] });
-          setNotice("Catalog enriched. Every connected analytics source now counts toward its products.");
+          setNotice("Links saved. Every connected analytics source counts toward its products.");
           backToIntegrations();
         }}
       />
@@ -497,11 +498,12 @@ function SubCrumbs({
   );
 }
 
-function EnrichView({ onBack, onLive }: { onBack: () => void; onLive: () => void }) {
+/** Already enriched → the "everything linked" case; a source still waiting → the usual store with fixes. */
+function EnrichView({ allLinked, onBack, onLive }: { allLinked: boolean; onBack: () => void; onLive: () => void }) {
   return (
     <div className="px-12 pb-28 pt-8">
       <SubCrumbs current="Enrich catalog" parent={{ label: "Integrations", onClick: onBack }} />
-      <LinkEventsV4 embedded={{ scenario: "typical", entry: "review", onBack, onLinked: () => {}, onLive, previewOpen: true }} />
+      <LinkEventsV4 embedded={{ scenario: allLinked ? "healthy" : "typical", entry: "review", onBack, onLinked: () => {}, onLive, previewOpen: true, doneLabel: "Save", skipLoader: allLinked }} />
     </div>
   );
 }
