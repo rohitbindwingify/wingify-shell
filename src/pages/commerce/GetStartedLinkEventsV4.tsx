@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  BookOpen,
   ArrowRight,
   Check,
   CheckCircle2,
@@ -467,7 +468,7 @@ function Experience({
   );
   const [product, setProduct] = useState(0);
   /** The product page preview is closed until the user asks to see it. */
-  const [previewOpen, setPreviewOpen] = useState(true);
+  const [previewOpen, setPreviewOpen] = useState(false);
   /** Every time the page opens: a card-sized loader while we read the events and compare them to the catalog. */
   const [loading, setLoading] = useState(analytics);
 
@@ -559,11 +560,14 @@ function Experience({
           </p>
         )}
         </div>
-              {!previewOpen && !loading && (
-          <Button variant="outline" size="sm" className="shrink-0" onClick={() => setPreviewOpen(true)}>
-            <Eye aria-hidden /> See how product pages change
+        {/* Same place and style as the live app's Documentation button. */}
+        <span className="flex shrink-0 items-center gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <a href="#documentation" target="_blank" rel="noreferrer">
+              <BookOpen aria-hidden /> Documentation
+            </a>
           </Button>
-        )}
+        </span>
       </header>
 
       <div
@@ -609,7 +613,8 @@ function Experience({
             />
           ) : (
           <section className="flex flex-1 flex-col rounded-2xl border border-border bg-background [container-type:inline-size]">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border px-6 py-4 text-xs text-muted-foreground">
+            {/* Stays on top while scrolling, with the open event's header right under it. */}
+            <div className="sticky top-0 z-20 flex h-[65px] flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-t-2xl border-b border-border bg-background px-6 text-xs text-muted-foreground">
               {analytics ? (
                 <span className="flex items-center gap-1.5">
                   <span className="size-1.5 rounded-full bg-success-solid" aria-hidden />
@@ -635,15 +640,16 @@ function Experience({
                     title="Checks your latest events and picks the best matching rule for each one"
                   >
                     <RefreshCw className={cn(phase === "linking" && "animate-spin")} aria-hidden />
-                    {phase === "linking" ? "Detecting…" : "Auto-detect"}
+                    {phase === "linking" ? "Detecting…" : "Re-run the detection"}
                   </Button>
                 )}
               </span>
             </div>
 
-            <ul className="divide-y divide-border">
-              {events.map((e, i) => (
+            {(() => {
+              const row = (e: EventSetup, i: number) => (
                 <li key={e.id}>
+                  <div className={cn(openIds.includes(e.id) && ready && "sticky top-[65px] z-10 bg-background shadow-sm")}>
                   <Lane
                     event={e}
                     status={visible[e.id]}
@@ -653,6 +659,7 @@ function Experience({
                     open={openIds.includes(e.id) && ready}
                     onToggle={() => setOpenIds((ids) => (ids.includes(e.id) ? [] : [e.id]))}
                   />
+                  </div>
                   {openIds.includes(e.id) && ready && (
                     <div className="border-t border-dashed border-border bg-muted/30 px-6 py-6">
                       <LaneDetail
@@ -681,12 +688,12 @@ function Experience({
                       />
                     </div>
                   )}
-                </li>
-              ))}
-            </ul>
+                </li>);
+              return <ul className="divide-y divide-border">{events.map((e, i) => row(e, i))}</ul>;
+            })()}
 
-            {/* Footer: the one action of the moment */}
-            <div className="mt-auto flex flex-wrap items-center justify-between gap-4 border-t border-border px-6 py-5">
+            {/* Footer: the one action of the moment. Stays on screen at the bottom. */}
+            <div className="sticky bottom-0 z-20 mt-auto flex min-h-[77px] flex-wrap items-center justify-between gap-4 rounded-b-2xl border-t border-border bg-background px-6 py-4">
               {!analytics ? (
                 <>
                   <p className="text-sm text-muted-foreground">
@@ -717,16 +724,23 @@ function Experience({
                     {usable} of {events.length} work well enough
                     {usable < events.length && " · improve the rest to continue"}
                   </p>
-                  <Button
-                    className="ml-auto"
-                    onClick={() => {
-                      setPhase("live");
-                      onLive?.();
-                    }}
-                    disabled={usable < events.length}
-                  >
-                    Next <ArrowRight aria-hidden />
-                  </Button>
+                  <span className="ml-auto flex items-center gap-2">
+                    {/* The outcome preview lives next to Next: see what changes before moving on. */}
+                    {!previewOpen && (
+                      <Button variant="ghost" onClick={() => setPreviewOpen(true)}>
+                        <Eye aria-hidden /> See how product pages change
+                      </Button>
+                    )}
+                    <Button
+                      onClick={() => {
+                        setPhase("live");
+                        onLive?.();
+                      }}
+                      disabled={usable < events.length}
+                    >
+                      Next <ArrowRight aria-hidden />
+                    </Button>
+                  </span>
                 </>
               ) : (
                 <>
@@ -2008,6 +2022,10 @@ function SentenceBuilder({
   const key = event.keys.find((k) => k.id === rule.key);
   const url = isUrlKey(key);
   const best = bestRule(event);
+  /** What detection picked: the first run, or a re-run (which uses the best rule). */
+  const autoPicks = [event.detected, best?.rule].filter((r): r is Rule => !!r);
+  const autoKey = autoPicks.some((r) => r.key === rule.key);
+  const autoField = autoPicks.some((r) => r.key === rule.key && r.field === rule.field);
   const eff = effectiveRule(event, rule, extras);
   const rateWith = (r: Rule, x: Extras) => rateFor(event, effectiveRule(event, r, x));
   /** Catalog value the event value is compared with. A key that finds nothing shows a real catalog value. */
@@ -2064,7 +2082,7 @@ function SentenceBuilder({
         <ExampleProduct />
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-start gap-x-3 gap-y-5 rounded-xl bg-muted/50 p-4">
-          <RuleColumn label="Analytics">
+          <RuleColumn label="Analytics" auto={autoKey}>
             <Select value={rule.key} onValueChange={(v) => (v === CUSTOM ? setPropOpen(true) : changeKey(v))}>
               <SelectTrigger className="h-9 bg-background">
                 <SelectValue>{key?.label}</SelectValue>
@@ -2170,7 +2188,7 @@ function SentenceBuilder({
             </div>
           </RuleColumn>
 
-          <RuleColumn label="Catalog">
+          <RuleColumn label="Catalog" auto={autoField}>
             <Select
               value={rule.field}
               onValueChange={(v) => (v === CUSTOM ? setFieldOpen(true) : onRule({ ...rule, field: v as CatalogField }))}
@@ -3553,13 +3571,32 @@ function CustomRuleDialog({
   );
 }
 
-function RuleColumn({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+function RuleColumn({
+  label,
+  children,
+  className,
+  auto,
+}: {
+  label: string;
+  children: React.ReactNode;
+  className?: string;
+  /** Shows that we picked this automatically; gone once the user changes it. */
+  auto?: boolean;
+}) {
   return (
     <div className={cn("min-w-0", className)}>
       {label && (
-        <p className="mb-1.5 h-4 text-[11px] font-semibold uppercase leading-4 tracking-wide text-muted-foreground">
-          {label}
-        </p>
+        <div className="mb-1.5 flex h-4 items-center gap-2">
+          <p className="text-[11px] font-semibold uppercase leading-4 tracking-wide text-muted-foreground">{label}</p>
+          {auto && (
+            <span
+              className="rounded-full border border-border bg-background px-1.5 text-[10px] font-medium leading-4 text-muted-foreground"
+              title="We picked this from your events. Change it any time."
+            >
+              Auto-detected
+            </span>
+          )}
+        </div>
       )}
       {children}
     </div>
