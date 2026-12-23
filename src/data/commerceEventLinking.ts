@@ -12,10 +12,10 @@ export type CatalogField = "link" | "id" | "variantSku" | "name";
 export type CleanupId = "dropQuery" | "dropLocale" | "beforeDash" | "lowercase";
 
 export const CATALOG_FIELDS: { id: CatalogField; label: string; sample: string }[] = [
-  { id: "link", label: "Product link", sample: "https://louisvuitton.com/products/neverfull-mm-monogram" },
-  { id: "id", label: "Product ID", sample: "M40995" },
-  { id: "variantSku", label: "Variant SKU", sample: "1A9JGG-42" },
-  { id: "name", label: "Product name", sample: "Neverfull MM Monogram" },
+  { id: "link", label: "Product link", sample: "https://louisvuitton.com/products/lv-trainer-sneaker" },
+  { id: "id", label: "Product ID", sample: "1A9JH1" },
+  { id: "variantSku", label: "Variant SKU", sample: "1A9JH1-42" },
+  { id: "name", label: "Product name", sample: "LV Trainer Sneaker" },
 ];
 
 export const CLEANUPS: Record<CleanupId, { label: string; detail: string }> = {
@@ -73,8 +73,10 @@ export interface EventSetup {
   /** Events received in the last 30 days. 0 = not tracked. */
   volume: number;
   keys: KeyOption[];
-  /** Rule picked by detection. Undefined when nothing can be linked. */
+  /** Rule picked by detection. Undefined when detection wasn't sure enough to pick one. */
   detected?: Rule;
+  /** When detection isn't sure: the pair we'd try first. The user confirms or changes it. */
+  suggested?: Rule;
   samples: Sample[];
 }
 
@@ -83,6 +85,8 @@ export type ScenarioId =
   | "healthy"
   | "variants"
   | "purchasesFixed"
+  | "notConfident"
+  | "mixedConfidence"
   | "newStore"
   | "detecting"
   | "noAnalytics";
@@ -92,6 +96,8 @@ export const SCENARIOS: { id: ScenarioId; label: string; note: string }[] = [
   { id: "healthy", label: "Everything linked", note: "All events above 90%" },
   { id: "variants", label: "Carts use variant codes", note: "Add-to-carts send size codes" },
   { id: "purchasesFixed", label: "Purchases fixed by devs", note: "Orders now send the products bought" },
+  { id: "notConfident", label: "Auto-link not sure", note: "We couldn’t link on our own; you pick the fields" },
+  { id: "mixedConfidence", label: "Mixed confidence", note: "Purchases sure, add-to-carts less sure, views need your OK" },
   { id: "newStore", label: "New store", note: "Little data, add-to-cart not tracked" },
   { id: "detecting", label: "First detection running", note: "Right after analytics is connected" },
   { id: "noAnalytics", label: "Analytics not connected", note: "Step can’t start yet" },
@@ -108,7 +114,7 @@ const viewKeys: KeyOption[] = [
     id: "page_url",
     path: "page_location",
     label: "Page URL",
-    sample: "https://louisvuitton.com/fra-fr/products/neverfull-mm-monogram?utm_source=mail",
+    sample: "https://louisvuitton.com/fra-fr/products/lv-trainer-sneaker?utm_source=mail",
     rates: { link: 98, name: 0, id: 0, variantSku: 0 },
     gains: { dropQuery: 1, dropLocale: 1 },
   },
@@ -116,7 +122,7 @@ const viewKeys: KeyOption[] = [
     id: "page_path",
     path: "page_path",
     label: "Page path",
-    sample: "/fra-fr/products/neverfull-mm-monogram",
+    sample: "/fra-fr/products/lv-trainer-sneaker",
     rates: { link: 61, name: 0, id: 0, variantSku: 0 },
     gains: { dropLocale: 21, lowercase: 1 },
   },
@@ -124,7 +130,7 @@ const viewKeys: KeyOption[] = [
     id: "page_title",
     path: "page_title",
     label: "Page title",
-    sample: "Neverfull MM Monogram | Louis Vuitton",
+    sample: "LV Trainer Sneaker | Louis Vuitton",
     rates: { name: 38, link: 0, id: 0, variantSku: 0 },
     gains: { lowercase: 4 },
   },
@@ -135,7 +141,7 @@ const cartKeys: KeyOption[] = [
     id: "sku",
     path: "items[].item_id",
     label: "Item ID",
-    sample: "M41112-NEW",
+    sample: "1A9JH1-NEW",
     rates: { id: 88, variantSku: 41, name: 0, link: 0 },
     gains: { beforeDash: 9, lowercase: 1 },
   },
@@ -143,7 +149,7 @@ const cartKeys: KeyOption[] = [
     id: "item_name",
     path: "items[].item_name",
     label: "Item name",
-    sample: "Speedy Bandoulière 25 Monogram",
+    sample: "LV Trainer Sneaker",
     rates: { name: 64, id: 0, variantSku: 0, link: 0 },
     gains: { lowercase: 6 },
   },
@@ -179,7 +185,11 @@ export function eventsFor(scenario: ScenarioId): EventSetup[] {
   const healthy = scenario === "healthy";
   const newStore = scenario === "newStore";
   /** After the dev fix: each order carries its products in items[]. */
-  const fixed = scenario === "purchasesFixed";
+  /** Detection wasn't confident enough to link anything: the user picks every match. */
+  const unsure = scenario === "notConfident";
+  /** Sure on purchases (90%+), less sure on add-to-carts (70–90%), nothing found for views: a suggestion to confirm. */
+  const mixed = scenario === "mixedConfidence";
+  const fixed = scenario === "purchasesFixed" || unsure || mixed;
 
   const view: EventSetup = {
     id: "view",
@@ -190,13 +200,14 @@ export function eventsFor(scenario: ScenarioId): EventSetup[] {
     keys: healthy
       ? viewKeys.map((k) => (k.id === "page_url" ? { ...k, rates: { ...k.rates, link: 99 } } : k))
       : viewKeys,
-    detected: { key: "page_url", field: "link", cleanups: [] },
+    detected: unsure || mixed ? undefined : { key: "page_url", field: "link", cleanups: [] },
+    suggested: mixed ? { key: "page_url", field: "link", cleanups: [] } : undefined,
     samples: viewSamples,
   };
 
   const cartKeyset = variants
     ? cartKeys.map((k) =>
-        k.id === "sku" ? { ...k, rates: { ...k.rates, id: 32, variantSku: 94 }, gains: { lowercase: 1 } } : k
+        k.id === "sku" ? { ...k, sample: "1A9JH1-42", rates: { ...k.rates, id: 32, variantSku: 94 }, gains: { lowercase: 1 } } : k
       )
     : healthy
       ? cartKeys.map((k) => (k.id === "sku" ? { ...k, rates: { ...k.rates, id: 97 } } : k))
@@ -209,7 +220,7 @@ export function eventsFor(scenario: ScenarioId): EventSetup[] {
     powers: "“Bought together” picks and cart rates",
     volume: newStore ? 0 : 4210,
     keys: cartKeyset,
-    detected: { key: "sku", field: "id", cleanups: [] },
+    detected: unsure ? undefined : { key: "sku", field: "id", cleanups: [] },
     samples: cartSamples(variants),
   };
 
@@ -225,7 +236,7 @@ export function eventsFor(scenario: ScenarioId): EventSetup[] {
             id: "items_id",
             path: "items[].item_id",
             label: "Item ID",
-            sample: "M40995",
+            sample: "1A9JH1",
             rates: { id: 96, variantSku: 18, name: 0, link: 0 },
             gains: {},
           },
@@ -233,7 +244,7 @@ export function eventsFor(scenario: ScenarioId): EventSetup[] {
             id: "items_name",
             path: "items[].item_name",
             label: "Item name",
-            sample: "Neverfull MM Monogram",
+            sample: "LV Trainer Sneaker",
             rates: { name: 71 },
             gains: {},
           },
@@ -244,13 +255,25 @@ export function eventsFor(scenario: ScenarioId): EventSetup[] {
             id: "items_id",
             path: "items[].item_id",
             label: "Item ID",
-            sample: "M40995",
+            sample: "1A9JH1",
             rates: { id: 98, variantSku: 20, name: 0, link: 0 },
             gains: {},
           },
         ]
-      : [],
-    detected: healthy || newStore || fixed ? { key: "items_id", field: "id", cleanups: [] } : undefined,
+      : [
+          /* Orders carry an order number but no product lines: every rule finds 0 products. */
+          {
+            id: "transaction_id",
+            path: "transaction_id",
+            label: "Order ID",
+            sample: "LV-884120",
+            rates: { id: 0, variantSku: 0, name: 0, link: 0 },
+            gains: {},
+          },
+        ],
+    detected: unsure
+      ? undefined
+      : { key: healthy || newStore || fixed ? "items_id" : "transaction_id", field: "id", cleanups: [] },
     samples: fixed
       ? [
           { value: "M40995", product: "Neverfull MM Monogram" },

@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowRight,
@@ -17,6 +18,8 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  PanelLeftOpen,
+  SlidersHorizontal,
   ChevronUp,
   Circle,
   Copy,
@@ -58,6 +61,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Textarea } from "@/components/ui/textarea";
 import LinkEventsV1 from "./GetStartedLinkEventsV1";
 import LinkAndSeeResults from "./GetStartedLinkEventsV3";
@@ -164,13 +169,12 @@ function buildGroups(analyticsConnected: boolean, enrichDone: boolean): SetupGro
   return [
     {
       title: "Choose your setup",
-      progress: "1 of 5",
       steps: [
-        { label: "Your website" },
-        { label: "Languages and currencies" },
-        { label: "Your data" },
-        { label: "Your industry" },
-        { label: "Modules to try" },
+        { label: "Your website", done: true },
+        { label: "Languages and currencies", done: true },
+        { label: "Your data", done: true },
+        { label: "Your industry", done: true },
+        { label: "Modules to try", done: true },
       ],
     },
     {
@@ -178,9 +182,10 @@ function buildGroups(analyticsConnected: boolean, enrichDone: boolean): SetupGro
       icon: BookOpen,
       collapsible: true,
       steps: [
+        /* The catalog and its custom fields are built before the analytics join, so matching can use them. */
         { label: "Connect catalog source", done: true },
-        { label: "Set catalog basics" },
-        { label: "Import your catalog fields" },
+        { label: "Set catalog basics", done: true },
+        { label: "Import your catalog fields", done: true },
       ],
     },
     {
@@ -208,6 +213,11 @@ const VERSIONS: { id: FlowVersion; label: string; note: string }[] = [
   { id: "v2", label: "V2 · Fix list", note: "Guided flow with a checklist and fixes" },
   { id: "v1", label: "V1 · Original", note: "Per-event cards, the very first version" },
 ];
+
+/** URL-safe name for a checklist step, e.g. "Enrich catalog with analytics data" → "enrich-catalog-with-analytics-data". */
+function stepSlug(label: string): string {
+  return label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
 
 /** Prototype-only: flip on to compare V1–V4 again. Hidden for now; V4 is the one. */
 const SHOW_VERSION_SWITCHER = false;
@@ -249,8 +259,18 @@ function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
   const [scenario, setScenario] = useState<ScenarioId>("typical");
   /** V4 has no overview: the checklist is the map, and we open straight on the next step. */
   const noOverview = mode === "v4";
-  /** null = the Get started overview (V2/V3 only). */
-  const [selected, setSelected] = useState<string | null>(noOverview ? ENRICH_STEP : null);
+  /** null = the Get started overview (V2/V3 only). Lives in the URL as ?step=…, so each step has its own link. */
+  const [params, setParams] = useSearchParams();
+  const stepLabels = buildGroups(true, true).flatMap((g) => g.steps.map((st) => st.label));
+  const fromUrl = stepLabels.find((l) => stepSlug(l) === params.get("step")) ?? null;
+  const selected = fromUrl ?? (noOverview ? ENRICH_STEP : null);
+  const setSelected = (label: string | null) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (label) next.set("step", stepSlug(label));
+      else next.delete("step");
+      return next;
+    });
   const [phase, setPhase] = useState<EnrichPhase>("intro");
   const nextUp = phase === "done" ? NEXT_STEP : ENRICH_STEP;
   const home = () => setSelected(noOverview ? nextUp : null);
@@ -280,7 +300,9 @@ function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
   };
 
   return (
-    <div ref={top} className="grid scroll-mt-16 grid-cols-[300px_minmax(0,1fr)] gap-10 px-10 pt-8">
+    <div ref={top} className="scroll-mt-16 [container-type:inline-size]">
+    {/* Wide page: full checklist. Narrow page: a slim rail, so the step keeps its room. */}
+    <div className="grid grid-cols-[64px_minmax(0,1fr)] gap-8 px-8 pt-8 [@container(min-width:1380px)]:grid-cols-[300px_minmax(0,1fr)] [@container(min-width:1380px)]:gap-10 [@container(min-width:1380px)]:px-10">
       <StepsList groups={groups} selected={selected} onSelect={setSelected} onHome={home} />
 
       {/* Bottom space lives in the content column, so the sticky checklist never scrolls away with it. */}
@@ -293,10 +315,14 @@ function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
             embedded={{
               scenario,
               entry:
-                phase === "intro" || phase === "detecting" ? "linking" : phase === "done" ? "live" : "review",
+                // No separate "live" summary: the rows already show it. Coming back opens the rows.
+                phase === "intro" || phase === "detecting" ? "linking" : "review",
               onBack: later,
               onLinked: () => setPhase("results"),
-              onLive: () => setPhase("done"),
+              onLive: () => {
+                setPhase("done");
+                setSelected(NEXT_STEP);
+              },
             }}
           />
         ) : selected === ENRICH_STEP ? (
@@ -358,6 +384,7 @@ function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
         )}
       </div>
 
+    </div>
       {/* Prototype-only: jump to a use case. Floats bottom-right like the guide dock. */}
       {SHOW_USE_CASE && (
       <div
@@ -399,14 +426,15 @@ function StepsList({
   onSelect: (label: string) => void;
   onHome: () => void;
 }) {
-  return (
-    <nav
-      aria-label="Getting started"
-      className="sticky top-6 max-h-[calc(100vh-6.5rem)] self-start overflow-y-auto rounded-2xl border border-border bg-background px-5 py-6"
-    >
+  const [peek, setPeek] = useState(false);
+  const full = (
+    <>
       <button
         type="button"
-        onClick={onHome}
+        onClick={() => {
+          onHome();
+          setPeek(false);
+        }}
         className={cn(
           "-mx-2 rounded-lg px-2 py-1 text-left text-lg font-semibold tracking-tight text-foreground hover:bg-muted/60",
           selected === null && "bg-muted/60"
@@ -416,8 +444,83 @@ function StepsList({
       </button>
       <div className="mt-5 space-y-6">
         {groups.map((g) => (
-          <SetupGroupBlock key={g.title} group={g} selected={selected} onSelect={onSelect} />
+          <SetupGroupBlock
+            key={g.title}
+            group={g}
+            selected={selected}
+            onSelect={(l) => {
+              onSelect(l);
+              setPeek(false);
+            }}
+          />
         ))}
+      </div>
+    </>
+  );
+  return (
+    <nav aria-label="Getting started" className="sticky top-6 self-start">
+      <div className="hidden max-h-[calc(100vh-6.5rem)] overflow-y-auto rounded-2xl border border-border bg-background px-5 py-6 [@container(min-width:1380px)]:block">
+        {full}
+      </div>
+
+      {/* Slim rail: one icon per group, one dot per step. The top button opens the full list. */}
+      <div className="flex max-h-[calc(100vh-6.5rem)] flex-col items-center gap-4 overflow-y-auto rounded-2xl border border-border bg-background py-4 [@container(min-width:1380px)]:hidden">
+        <Popover open={peek} onOpenChange={setPeek}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label="Show all Getting started steps"
+              className="flex size-9 items-center justify-center rounded-lg text-foreground hover:bg-muted/60"
+            >
+              <PanelLeftOpen className="size-5" aria-hidden />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent side="right" align="start" className="max-h-[calc(100vh-6.5rem)] w-[300px] overflow-y-auto px-5 py-6">
+            {full}
+          </PopoverContent>
+        </Popover>
+        <TooltipProvider delayDuration={100}>
+          {groups.map((g) => {
+            const Icon = g.icon ?? SlidersHorizontal;
+            const done = g.steps.filter((st) => st.done).length;
+            return (
+              <div key={g.title} className="flex flex-col items-center gap-1.5 border-t border-border pt-4 first:border-t-0 first:pt-0">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="flex size-8 items-center justify-center text-muted-foreground">
+                      <Icon className="size-4" aria-hidden />
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">
+                    {g.title} · {g.progress ?? `${done}/${g.steps.length} completed`}
+                  </TooltipContent>
+                </Tooltip>
+                {g.steps.map((st) => {
+                  const current = st.label === selected;
+                  return (
+                    <Tooltip key={st.label}>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          onClick={() => onSelect(st.label)}
+                          aria-label={st.label}
+                          aria-current={current ? "step" : undefined}
+                          className={cn(
+                            "flex size-8 items-center justify-center rounded-lg transition-colors",
+                            current ? "bg-muted ring-1 ring-border" : "hover:bg-muted/60"
+                          )}
+                        >
+                          <StepMark done={st.done} />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="right">{st.label}</TooltipContent>
+                    </Tooltip>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </TooltipProvider>
       </div>
     </nav>
   );
