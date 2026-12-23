@@ -1472,8 +1472,8 @@ function Lane({
 
       {interactive && (
         <span className="flex basis-full items-center gap-1 whitespace-nowrap text-sm font-medium text-foreground underline-offset-4 group-hover:underline [@container(min-width:520px)]:w-40 [@container(min-width:520px)]:shrink-0 [@container(min-width:520px)]:basis-auto [@container(min-width:520px)]:justify-end [@container(min-width:520px)]:self-center [@container(min-width:520px)]:pl-2">
-          {/* One label for every row, so the action reads the same everywhere. */}
-          {open ? "Close" : "Improve"}
+          {/* Ready rows can still be tuned; every other row needs improving. */}
+          {open ? "Close" : status?.state === "good" ? "Refine more" : "Improve"}
           <ChevronDown
             className={cn("size-4 text-muted-foreground transition-transform", open ? "rotate-180" : "-rotate-90")}
             aria-hidden

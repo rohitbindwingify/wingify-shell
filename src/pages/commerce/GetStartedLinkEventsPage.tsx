@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowRight,
@@ -213,6 +214,11 @@ const VERSIONS: { id: FlowVersion; label: string; note: string }[] = [
   { id: "v1", label: "V1 · Original", note: "Per-event cards, the very first version" },
 ];
 
+/** URL-safe name for a checklist step, e.g. "Enrich catalog with analytics data" → "enrich-catalog-with-analytics-data". */
+function stepSlug(label: string): string {
+  return label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
 /** Prototype-only: flip on to compare V1–V4 again. Hidden for now; V4 is the one. */
 const SHOW_VERSION_SWITCHER = false;
 /** Prototype-only: flip on to switch dummy-data use cases. Hidden; it read as a product step. */
@@ -253,8 +259,18 @@ function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
   const [scenario, setScenario] = useState<ScenarioId>("typical");
   /** V4 has no overview: the checklist is the map, and we open straight on the next step. */
   const noOverview = mode === "v4";
-  /** null = the Get started overview (V2/V3 only). */
-  const [selected, setSelected] = useState<string | null>(noOverview ? ENRICH_STEP : null);
+  /** null = the Get started overview (V2/V3 only). Lives in the URL as ?step=…, so each step has its own link. */
+  const [params, setParams] = useSearchParams();
+  const stepLabels = buildGroups(true, true).flatMap((g) => g.steps.map((st) => st.label));
+  const fromUrl = stepLabels.find((l) => stepSlug(l) === params.get("step")) ?? null;
+  const selected = fromUrl ?? (noOverview ? ENRICH_STEP : null);
+  const setSelected = (label: string | null) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (label) next.set("step", stepSlug(label));
+      else next.delete("step");
+      return next;
+    });
   const [phase, setPhase] = useState<EnrichPhase>("intro");
   const nextUp = phase === "done" ? NEXT_STEP : ENRICH_STEP;
   const home = () => setSelected(noOverview ? nextUp : null);
