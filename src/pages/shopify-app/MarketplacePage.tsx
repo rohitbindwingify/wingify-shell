@@ -7,9 +7,12 @@ import { useNavigate } from "react-router-dom";
 import {
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Search,
 } from "@/components/icons/protoLucide";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
@@ -19,11 +22,16 @@ import { AppMark } from "./StoreAdminFrame";
 
 const L = MARKETPLACE_LISTING;
 
+/** Slides from the Figma artboard "Wingify Commerce listing · all products" (Shopify Connect file, node 108:9). */
 const LISTING_MEDIA = [
-  { src: "/shopify-app/listing/hero.svg", alt: "Search that learns from every shopper" },
-  { src: "/shopify-app/listing/screen-connect.svg", alt: "Connect in one click" },
-  { src: "/shopify-app/listing/screen-setup.svg", alt: "Setup runs by itself" },
-  { src: "/shopify-app/listing/screen-connected.svg", alt: "Connected, catalog syncing in the background" },
+  { src: "/shopify-app/listing/01-overview.png", alt: "Search, recommendations and merchandising, made easy" },
+  { src: "/shopify-app/listing/02-search-typos.png", alt: "Shoppers find it, even with typos" },
+  { src: "/shopify-app/listing/03-search-as-you-type.png", alt: "Show products as shoppers type" },
+  { src: "/shopify-app/listing/04-search-test-changes.png", alt: "Test every change before it goes live" },
+  { src: "/shopify-app/listing/05-recs-every-page.png", alt: "Smart picks on every page" },
+  { src: "/shopify-app/listing/06-recs-bought-together.png", alt: "Bigger carts with bought together" },
+  { src: "/shopify-app/listing/07-merch-best-sellers.png", alt: "Put best sellers front and center" },
+  { src: "/shopify-app/listing/08-setup-live-in-minutes.png", alt: "Live on your store in minutes" },
 ];
 
 function Stars({ count = 5, className }: { count?: number; className?: string }) {
@@ -45,34 +53,67 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-/** Listing media are images: a hero plus app screenshots. Clicking a thumbnail
- *  shows it large, like a real listing gallery. */
+/** Shopify's listing gallery: one large image, three smaller ones stacked on its right,
+ *  the last showing "+N" for the rest. Any image opens a viewer to page through all of them. */
 function Gallery() {
-  const [selected, setSelected] = useState(0);
-  const main = LISTING_MEDIA[selected];
+  const [viewing, setViewing] = useState<number | null>(null);
+  const extra = LISTING_MEDIA.length - 4;
+  const open = (i: number) => setViewing(i);
+  const step = (d: number) =>
+    setViewing((v) => (v === null ? v : (v + d + LISTING_MEDIA.length) % LISTING_MEDIA.length));
+  const shown = viewing === null ? null : LISTING_MEDIA[viewing];
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,3.2fr)_minmax(0,1fr)]">
-      <img
-        src={main.src}
-        alt={main.alt}
-        className="aspect-video w-full rounded-xl border border-border object-cover"
-      />
-      <div className="hidden flex-col justify-between gap-3 xl:flex">
-        {LISTING_MEDIA.map((m, i) =>
-          i === selected ? null : (
+    <>
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,3.2fr)_minmax(0,1fr)]">
+        <button type="button" onClick={() => open(0)} aria-label={`Open image: ${LISTING_MEDIA[0].alt}`}>
+          <img
+            src={LISTING_MEDIA[0].src}
+            alt={LISTING_MEDIA[0].alt}
+            className="aspect-video w-full rounded-xl border border-border object-cover"
+          />
+        </button>
+        <div className="hidden flex-col justify-between gap-3 xl:flex">
+          {[1, 2, 3].map((i) => (
             <button
-              key={m.src}
+              key={i}
               type="button"
-              onClick={() => setSelected(i)}
-              className="overflow-hidden rounded-lg border border-border transition-colors hover:border-foreground"
-              aria-label={`Show image: ${m.alt}`}
+              onClick={() => open(i)}
+              aria-label={i === 3 && extra > 0 ? `Show all ${LISTING_MEDIA.length} images` : `Open image: ${LISTING_MEDIA[i].alt}`}
+              className="relative overflow-hidden rounded-lg border border-border"
             >
-              <img src={m.src} alt="" className="aspect-video w-full object-cover" />
+              <img src={LISTING_MEDIA[i].src} alt="" className="aspect-video w-full object-cover" />
+              {i === 3 && extra > 0 && (
+                <span className="absolute inset-0 flex items-center justify-center bg-foreground/55 text-lg font-semibold text-background">
+                  +{extra}
+                </span>
+              )}
             </button>
-          )
-        )}
+          ))}
+        </div>
       </div>
-    </div>
+
+      <Dialog open={viewing !== null} onOpenChange={(o) => !o && setViewing(null)}>
+        <DialogContent className="sm:max-w-5xl">
+          <DialogTitle className="sr-only">{shown?.alt ?? "Images"}</DialogTitle>
+          {shown && (
+            <div className="space-y-3">
+              <img src={shown.src} alt={shown.alt} className="aspect-video w-full rounded-lg border border-border object-cover" />
+              <div className="flex items-center justify-between">
+                <Button variant="outline" size="icon" onClick={() => step(-1)} aria-label="Previous image">
+                  <ChevronLeft aria-hidden />
+                </Button>
+                <span className="text-sm text-muted-foreground tabular-nums">
+                  {viewing! + 1} of {LISTING_MEDIA.length}
+                </span>
+                <Button variant="outline" size="icon" onClick={() => step(1)} aria-label="Next image">
+                  <ChevronRight aria-hidden />
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
