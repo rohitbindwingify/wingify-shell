@@ -89,6 +89,8 @@ import {
 /* ------------------------------------------------------------------ model */
 
 type Phase = "idle" | "linking" | "review" | "live";
+const ESTIMATE_SWITCH_ID = "estimate-sales-switch";
+
 type State = "good" | "improve" | "low" | "tooFew" | "noProductInfo" | "estimated" | "notReceived" | "skipped" | "unset";
 type Status = { state: State; rate: number };
 type Statuses = Record<EventId, Status>;
@@ -535,11 +537,9 @@ function Experience({
     events.map((e, i) => [e.id, shown(i) ? statuses[e.id] : undefined])
   ) as Record<EventId, Status | undefined>;
 
-  /** Continue unlocks when every row is at least "Works, could be better", or waits for a tracking fix. */
+  /** Continue unlocks only when every row is at least "Works, could be better". Estimates don't count. */
   const usable = events.filter((e) => ["good", "improve"].includes(statuses[e.id].state)).length;
-  /** Events without product info can only be fixed in the store's tracking, so they don't hold the user here. */
-  const waiting = events.filter((e) => ["noProductInfo", "estimated"].includes(statuses[e.id].state));
-  const canContinue = usable + waiting.length === events.length;
+  const canContinue = usable === events.length;
 
   return (
     <div className={cn("[container-type:inline-size]", !embedded && "px-12 pb-28 pt-8")}>
@@ -633,7 +633,7 @@ function Experience({
           /* One outline in the page colour holds the top bar, a separate white card per event, and the bottom bar. */
           <section className="flex flex-1 flex-col overflow-clip rounded-lg border border-border bg-canvas [container-type:inline-size]">
             {/* Stays on top while scrolling, with the open event's header right under it. */}
-            <div className="sticky top-0 z-20 flex h-[65px] flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-canvas px-4 text-xs text-muted-foreground">
+            <div className="sticky top-0 z-20 flex h-[65px] flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-canvas px-4 text-xs text-muted-foreground">
               {analytics ? (
                 <span className="flex items-center gap-1.5">
                   <span className="size-1.5 rounded-full bg-success-solid" aria-hidden />
@@ -670,8 +670,8 @@ function Experience({
                 <li key={e.id} className="overflow-clip rounded-lg border border-border bg-background">
                   <div
                     className={cn(
-                      openIds.includes(e.id) && ready && // The shadow is the card's top edge while its header is pinned under the bar.
-                        "sticky top-[66px] z-10 bg-background shadow-[0_-1px_0_0_var(--border)]"
+                      openIds.includes(e.id) && ready && // Pinned right under the top bar, whose line is then the card's top edge.
+                        "sticky top-[65px] z-10 bg-background"
                     )}
                   >
                   <Lane
@@ -685,7 +685,7 @@ function Experience({
                   />
                   </div>
                   {openIds.includes(e.id) && ready && (
-                    <div className="border-t border-dashed border-border bg-canvas px-6 py-6">
+                    <div className="border-t border-dashed border-border bg-muted/30 px-6 py-6">
                       <LaneDetail
                         event={e}
                         status={statuses[e.id]}
@@ -713,11 +713,11 @@ function Experience({
                     </div>
                   )}
                 </li>);
-              return <ul className="space-y-3 px-4">{events.map((e, i) => row(e, i))}</ul>;
+              return <ul className="space-y-3 p-4">{events.map((e, i) => row(e, i))}</ul>;
             })()}
 
             {/* Footer: the one action of the moment. Stays on screen at the bottom. */}
-            <div className="sticky bottom-0 z-20 flex min-h-[77px] flex-wrap items-center justify-between gap-4 bg-canvas px-4 py-4">
+            <div className="sticky bottom-0 z-20 flex min-h-[77px] flex-wrap items-center justify-between gap-4 border-t border-border bg-canvas px-4 py-4">
               {!analytics ? (
                 <>
                   <p className="text-sm text-muted-foreground">
@@ -744,19 +744,12 @@ function Experience({
                 </p>
               ) : phase === "review" ? (
                 <>
-                  <p className="text-sm text-muted-foreground">
-                    {usable} of {events.length} work well enough
-                    {!canContinue
-                      ? ` · improve the rest to ${doneLabel.toLowerCase()}`
-                      : waiting
-                          .map((e) =>
-                            statuses[e.id].state === "estimated"
-                              ? ` · ${e.label.toLowerCase()} are estimated for now`
-                              : ` · fix ${e.label.toLowerCase()} later`
-                          )
-                          .join("")}
+                  <p className="min-w-[200px] flex-1 text-sm text-muted-foreground">
+                    {`${usable} of ${events.length} work well enough${
+                      canContinue ? "" : ` · improve the rest to ${doneLabel.toLowerCase()}`
+                    }`}
                   </p>
-                  <span className="ml-auto flex items-center gap-2">
+                  <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
                     {/* The outcome preview lives next to Next: see what changes before moving on. */}
                     {!previewOpen && (
                       <Button variant="ghost" onClick={() => setPreviewOpen(true)}>
@@ -1747,7 +1740,7 @@ function Lane({
                 {fmt(event.volume)} in the last 30 days · {active ? "linking to products…" : "not linked to products yet"}
               </>
             ) : status.state === "noProductInfo" ? (
-              "Purchases don’t list their products"
+              "Purchases came without product details"
             ) : status.state === "notReceived" ? (
               <>We don’t receive {event.label.toLowerCase()} yet</>
             ) : status.state === "skipped" ? (
@@ -1777,7 +1770,7 @@ function Lane({
               (status && RATE_TONE[status.state]?.text) ?? "text-foreground"
             )}
           >
-            {rate === undefined ? "–" : `${status?.state === "estimated" ? "~" : ""}${rate}% linked`}
+            {rate === undefined ? "–" : status?.state === "estimated" ? `~${rate}%` : `${rate}% linked`}
           </span>
         </div>
         {interactive && (
@@ -1921,8 +1914,8 @@ function LaneDetail({
         </div>
         <div className="space-y-3 rounded-xl border border-border bg-background p-4 text-sm">
           <div className="flex items-center justify-between gap-3">
-            <p className="font-medium text-foreground">Meanwhile, estimate sales</p>
-            <Switch checked={estimate} onCheckedChange={onEstimate} disabled={!cartUsable} aria-label="Estimate sales" />
+            <p className="font-medium text-foreground">Use estimated sales for now</p>
+            <Switch id={ESTIMATE_SWITCH_ID} checked={estimate} onCheckedChange={onEstimate} disabled={!cartUsable} aria-label="Use estimated sales for now" />
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
             When a visit ends in an order, we count what was added to cart in that visit as bought. Covers about{" "}
@@ -2128,7 +2121,7 @@ function SentenceBuilder({
         </p>
         </div>
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-start gap-x-3 gap-y-5 rounded-xl border border-border bg-background p-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-start gap-x-3 gap-y-5 rounded-xl bg-muted/50 p-4">
           <RuleColumn label="Analytics" auto={autoKey}>
             <Select value={rule.key} onValueChange={(v) => (v === CUSTOM ? setPropOpen(true) : changeKey(v))}>
               <SelectTrigger className="h-9 bg-background">
@@ -2527,6 +2520,19 @@ const slug = (name: string) =>
 
 type Mapping = { value: string; product: string };
 
+/** The catalog product a value points to by itself: its URL holds the product's name, or its ID starts with the product ID. */
+function productInValue(value: string): CatalogProduct | undefined {
+  const v = value.toLowerCase();
+  return CATALOG_PRODUCTS.filter((c) => v.includes(slug(c.name)) || value.toUpperCase().startsWith(c.id))
+    .sort((a, b) => Math.max(slug(b.name).length, b.id.length) - Math.max(slug(a.name).length, a.id.length))[0];
+}
+
+/** A link whose value names a different product than the one it was linked to. */
+function looksWrong(m: Mapping, linkedTo = m.product): CatalogProduct | undefined {
+  const named = productInValue(m.value);
+  return named && !linkedTo.startsWith(named.name) ? named : undefined;
+}
+
 /** Every value we linked this month for an event, with the product it went to. One is linked wrong on purpose. */
 function allMappings(event: EventSetup, samples: Mapping[]): Mapping[] {
   const url = event.id === "view";
@@ -2554,16 +2560,24 @@ function ProductThumb({ name, size = "md" }: { name: string; size?: "sm" | "md" 
 }
 
 /** Searchable list of catalog products. Used inline (quick check) and inside a popover (Wrong product?). */
-function ProductSearch({ current, onPick }: { current?: string; onPick: (name: string) => void }) {
+function ProductSearch({ current, value, onPick }: { current?: string; value?: string; onPick: (name: string) => void }) {
+  // The product the value itself names goes first, so the likely answer is one click away.
+  const likely = value ? productInValue(value) : undefined;
+  const list = likely ? [likely, ...CATALOG_PRODUCTS.filter((c) => c.id !== likely.id)] : CATALOG_PRODUCTS;
   return (
     <Command className="rounded-lg border border-border">
       <CommandInput placeholder="Search your catalog by name or ID" autoFocus />
       <CommandList className="max-h-60">
         <CommandEmpty>No product found</CommandEmpty>
-        {CATALOG_PRODUCTS.map((c) => (
+        {list.map((c) => (
           <CommandItem key={c.id} value={`${c.name} ${c.id}`} onSelect={() => onPick(c.name)} className="gap-2.5">
             <ProductThumb name={c.name} />
-            <span className="min-w-0 flex-1 truncate">{c.name}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{c.name}</span>
+              {likely?.id === c.id && !current?.startsWith(c.name) && (
+                <span className="block text-[11px] text-muted-foreground">Named in the URL</span>
+              )}
+            </span>
             <span className="font-mono text-xs text-muted-foreground">{c.id}</span>
             {current?.startsWith(c.name) && <Check className="size-3.5 shrink-0" aria-hidden />}
           </CommandItem>
@@ -2689,7 +2703,7 @@ function WrongProduct({
           <>
             <p className="text-sm font-medium text-foreground">Which product is it?</p>
             <p className="truncate font-mono text-xs text-muted-foreground">{value}</p>
-            <ProductSearch current={product} onPick={(name) => name !== product && setChosen(name)} />
+            <ProductSearch current={product} value={value} onPick={(name) => name !== product && setChosen(name)} />
           </>
         )}
       </PopoverContent>
@@ -2700,14 +2714,31 @@ function WrongProduct({
 /** One link: what the analytics tool sent → the product it went to. */
 function MappingRow({ m, unit, fixed, onFix, onUndo }: { m: Mapping; unit: string; fixed?: Fix; onFix: (f: Fix) => void; onUndo: () => void }) {
   const product = fixed?.name ?? m.product;
+  const named = looksWrong(m, product);
   return (
-    <li className="grid items-center gap-3 px-3 py-2.5 [@container(min-width:560px)]:grid-cols-[minmax(0,1fr)_16px_minmax(0,1fr)_8rem]">
-      <code className="truncate font-mono text-xs text-muted-foreground">{m.value}</code>
+    <li
+      className={cn(
+        "grid items-center gap-3 px-3 py-2.5 [@container(min-width:560px)]:grid-cols-[minmax(0,1fr)_16px_minmax(0,1fr)_8rem]",
+        named && "bg-warning-bg/40"
+      )}
+    >
+      <span className="min-w-0">
+        <code className="block truncate font-mono text-xs text-muted-foreground" title={m.value}>{m.value}</code>
+        <span className="block text-[11px] tabular-nums text-muted-foreground">
+          {fmt(pastCount(m.value))} {unit}
+        </span>
+      </span>
       <ArrowRight className="hidden size-3.5 text-muted-foreground [@container(min-width:560px)]:block" aria-hidden />
       <span className="flex min-w-0 items-center gap-2.5">
         <ProductThumb name={product} />
         <span className="min-w-0">
           <span className="block truncate text-sm text-foreground">{product}</span>
+          {named && (
+            <span className="flex items-start gap-1 text-xs text-warning-fg">
+              <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden />
+              <span>The URL says {named.name}</span>
+            </span>
+          )}
           {fixed && (
             <span className="block truncate text-xs text-muted-foreground">
               Was {m.product} · {fixed.past ? `${fmt(pastCount(m.value))} past ${unit} moved too` : "from now on"}
@@ -2752,11 +2783,16 @@ function AllMappingsDialog({
   const [filterOpen, setFilterOpen] = useState(false);
   const productOf = (m: Mapping) => fixes[m.value]?.name ?? m.product;
   const products = [...new Set(mappings.map(productOf))].sort((x, y) => x.localeCompare(y));
-  const shown = mappings.filter(
-    (m) =>
-      (!productFilter || productOf(m) === productFilter) &&
-      (!q || m.value.toLowerCase().includes(q) || productOf(m).toLowerCase().includes(q))
-  );
+  // Links that look wrong come first, so nobody has to read every row to find them.
+  const suspect = (m: Mapping) => (looksWrong(m, productOf(m)) ? 0 : 1);
+  const shown = mappings
+    .filter(
+      (m) =>
+        (!productFilter || productOf(m) === productFilter) &&
+        (!q || m.value.toLowerCase().includes(q) || productOf(m).toLowerCase().includes(q))
+    )
+    .sort((a, b) => suspect(a) - suspect(b));
+  const toCheck = mappings.filter((m) => looksWrong(m, productOf(m))).length;
   const changed = Object.keys(fixes).length;
 
   return (
@@ -2851,7 +2887,15 @@ function AllMappingsDialog({
                     </>
                   )}
                 </span>
-                {changed > 0 && <span>{changed} changed by you</span>}
+                <span className="flex items-center gap-3">
+                  {toCheck > 0 && (
+                    <span className="flex items-center gap-1 text-warning-fg">
+                      <AlertTriangle className="size-3" aria-hidden />
+                      {toCheck} to check
+                    </span>
+                  )}
+                  {changed > 0 && <span>{changed} changed by you</span>}
+                </span>
               </div>
 
               <ul className="divide-y divide-border rounded-lg border border-border">
@@ -3031,6 +3075,7 @@ function CheckLinks({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [event.id, linked.map((r) => r.s.value).join("|")]
   );
+  const toCheck = mappings.filter((m) => looksWrong(m, fixes[m.value]?.name ?? m.product)).length;
   const fix = (value: string, next?: Fix) =>
     setFixes((f) => {
       const n = { ...f };
@@ -3071,6 +3116,11 @@ function CheckLinks({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Button variant="outline" size="sm" onClick={() => setAllOpen(true)}>
                   View all {fmt(mappings.length)} links
+                  {toCheck > 0 && (
+                    <span className="flex items-center gap-1 text-warning-fg">
+                      · <AlertTriangle className="size-3.5" aria-hidden /> {toCheck} to check
+                    </span>
+                  )}
                 </Button>
                 {Object.keys(fixes).length > 0 && (
                   <span className="text-xs text-muted-foreground">{Object.keys(fixes).length} changed by you. We’ll link these to the product you picked.</span>

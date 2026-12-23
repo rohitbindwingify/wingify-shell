@@ -1,12 +1,13 @@
 /* Change summary: product and section crumbs show their nav icon before the name (`withIcon` on
  * the existing ProductCrumb / LeafCrumb), matching the workspace crown. @undo: drop `withIcon`.
- * Commerce Get started shows a "3/6 completed" badge beside its crumb. */
+ * Commerce Get started shows an "x/y completed" badge beside its crumb, kept in step with its checklist. */
 import { useLocation } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { COMMERCE_BASE } from "@/config/navigation";
 import { GET_STARTED_PROGRESS } from "@/data/getStarted";
 import { resolveBreadcrumb } from "../../lib/nav";
 import { useIsGetStartedLocked } from "@/store/getStartedOnboarding";
+import { useCommerceSetupProgress } from "@/store/commerceSetupProgress";
 import { LeafCrumb, ProductCrumb } from "./CrumbSwitchers";
 import PageGuideCluster from "./PageGuideCluster";
 
@@ -23,6 +24,8 @@ export default function BreadcrumbNav() {
   const { pathname } = useLocation();
   const { item, leaf, siblings } = resolveBreadcrumb(pathname);
   const navLocked = useIsGetStartedLocked();
+  const setupDone = useCommerceSetupProgress((st) => st.done);
+  const setupTotal = useCommerceSetupProgress((st) => st.total);
 
   if (!item) return null;
 
@@ -36,7 +39,7 @@ export default function BreadcrumbNav() {
         </span>
         {item.path === COMMERCE_GET_STARTED_PATH && (
           <Badge tone="ocean" fill="light" size="sm">
-            3/6 completed
+            {setupDone}/{setupTotal} completed
           </Badge>
         )}
       </div>

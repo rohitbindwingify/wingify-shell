@@ -11,6 +11,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useCommerceSetupProgress } from "@/store/commerceSetupProgress";
 import {
   AlertCircle,
   ArrowRight,
@@ -279,6 +280,11 @@ function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
 
   const analyticsConnected = scenario !== "noAnalytics";
   const groups = buildGroups(analyticsConnected, phase === "done");
+  // The top bar's "x/y completed" follows this checklist.
+  const setProgress = useCommerceSetupProgress((st) => st.setProgress);
+  const doneCount = groups.reduce((n, g) => n + g.steps.filter((st) => st.done).length, 0);
+  const stepCount = groups.reduce((n, g) => n + g.steps.length, 0);
+  useEffect(() => setProgress(doneCount, stepCount), [doneCount, stepCount, setProgress]);
 
   const changeScenario = (s: ScenarioId) => {
     setScenario(s);
