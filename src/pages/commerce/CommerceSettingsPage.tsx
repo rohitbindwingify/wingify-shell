@@ -6,7 +6,8 @@
  * Catalog enrichment (linking shopper events to catalog products) lives here too, so it
  * doesn't depend on Get started:
  *   - A "Catalog enrichment" card in Integrations shows whether it's set up, and opens it
- *     (?enrich=1). Connected analytics tiles also offer "Enrich catalog" in their ⋯ menu.
+ *     (?enrich=<source>), one analytics source at a time. Each connected analytics tile also
+ *     offers "Enrich catalog" in its ⋯ menu.
  *   - Connecting a new analytics source (?connect=<slug>&step=…) runs Details → Check data →
  *     Enrich catalog → Done. The enrich step can be skipped; the card then asks for it.
  * The enrich screen itself is the same one Get started uses (LinkEventsV4, embedded).
@@ -32,7 +33,6 @@ import {
   FlaskConical,
   Globe,
   LineChart,
-  Link2,
   MoreHorizontal,
   Package,
   PieChart,
@@ -60,6 +60,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import TopBarActions from "@/components/layout/TopBarActions";
 import LinkEventsV4 from "./GetStartedLinkEventsV4";
+import UseCasePill from "./UseCasePill";
 import { cn } from "@/lib/utils";
 
 type Icon = ComponentType<{ className?: string }>;
@@ -82,7 +83,7 @@ type Integration = {
   /** connected = green pill; disabled = greyed-out Connect; available = active Connect. */
   state: "connected" | "disabled" | "available";
   connectedAt?: string;
-  /** Shows the green dot before "Connected" and the ⋯ menu. */
+  /** Shows the green dot before "Connected". Every connected tile has the ⋯ menu. */
   managed?: boolean;
 };
 
@@ -121,7 +122,45 @@ const CONNECT_STEPS = [
 type StepSlug = (typeof CONNECT_STEPS)[number]["slug"] | "done";
 
 /** Which analytics sources still have to be linked to the catalog. */
-type Enrichment = { lastChecked: string; pending: string[] };
+type Enrichment = {
+  lastChecked: string;
+  /** Connected but not linked to the catalog yet. */
+  pending: string[];
+  /** Linked, but an event fell below 90%: needs improvement. */
+  needsFix?: string[];
+};
+
+/** Prototype-only: states of the Analytics integrations section to jump between. */
+type SettingsCase = "twoEnriched" | "oneNotEnriched" | "needsFix" | "oneConnected" | "noneConnected";
+const SETTINGS_CASES: { id: SettingsCase; label: string; note: string }[] = [
+  { id: "twoEnriched", label: "Two tools, both enriched", note: "Wingify Data 360 and Random data are linked" },
+  { id: "oneNotEnriched", label: "One not enriched yet", note: "Random data is connected but not linked" },
+  { id: "needsFix", label: "Needs improvement", note: "Random data's add to cart and purchases dropped to 84%" },
+  { id: "oneConnected", label: "One tool connected", note: "Only Random data, enriched" },
+  { id: "noneConnected", label: "No analytics connected", note: "Nothing to enrich yet" },
+];
+const CASE_SETUP: Record<SettingsCase, { connected: string[]; enrichment: Enrichment }> = {
+  twoEnriched: { connected: ["Wingify Data 360", "Random data"], enrichment: { lastChecked: "today, 06:00", pending: [] } },
+  oneNotEnriched: {
+    connected: ["Wingify Data 360", "Random data"],
+    enrichment: { lastChecked: "today, 06:00", pending: ["Random data"] },
+  },
+  needsFix: {
+    connected: ["Wingify Data 360", "Random data"],
+    enrichment: { lastChecked: "today, 06:00", pending: [], needsFix: ["Random data"] },
+  },
+  oneConnected: { connected: ["Random data"], enrichment: { lastChecked: "today, 06:00", pending: [] } },
+  noneConnected: { connected: [], enrichment: { lastChecked: "today, 06:00", pending: [] } },
+};
+/** The analytics list for a case: the case's tools connected, the rest as they start out. */
+const analyticsFor = (c: SettingsCase, list: Integration[]): Integration[] =>
+  list.map((i) => {
+    if (i.kind !== "analytics") return i;
+    const base = INITIAL.find((x) => x.slug === i.slug)!;
+    if (CASE_SETUP[c].connected.includes(i.name))
+      return { ...base, state: "connected", connectedAt: base.connectedAt ?? "Dec 23, 11:12", managed: true };
+    return base.state === "connected" ? { ...base, state: "available", connectedAt: undefined, managed: false } : base;
+  });
 
 export default function CommerceSettingsPage() {
   const [params, setParams] = useSearchParams();
@@ -130,6 +169,13 @@ export default function CommerceSettingsPage() {
 
   const [integrations, setIntegrations] = useState(INITIAL);
   const [enrichment, setEnrichment] = useState<Enrichment>({ lastChecked: "today, 06:00", pending: [] });
+  const [useCase, setUseCase] = useState<SettingsCase>("twoEnriched");
+  const pickCase = (c: SettingsCase) => {
+    setUseCase(c);
+    setIntegrations((list) => analyticsFor(c, list));
+    setEnrichment(CASE_SETUP[c].enrichment);
+    setNotice(null);
+  };
   /** One-line confirmation after an enrich or a new connection. */
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -145,7 +191,10 @@ export default function CommerceSettingsPage() {
 
   const connectSlug = params.get("connect");
   const connecting = integrations.find((i) => i.slug === connectSlug && i.kind === "analytics");
-  const enrichOpen = params.get("enrich") === "1";
+  /** ?enrich=<source slug>: enrichment runs for one analytics source at a time. */
+  const enrichSlug = params.get("enrich");
+  const enriching = integrations.find((i) => i.slug === enrichSlug && i.kind === "analytics");
+  const enrichOpen = !!enriching;
 
   /* Each new view starts at the top. */
   useEffect(() => {
@@ -158,14 +207,19 @@ export default function CommerceSettingsPage() {
       list.map((i) => (i.slug === slug ? { ...i, state: "connected", connectedAt: "Dec 23, just now", managed: true } : i))
     );
 
-  if (enrichOpen) {
+  if (enriching) {
     return (
       <EnrichView
-        allLinked={enrichment.pending.length === 0}
+        source={enriching.name}
+        allLinked={!enrichment.pending.includes(enriching.name) && !enrichment.needsFix?.includes(enriching.name)}
         onBack={backToIntegrations}
         onLive={() => {
-          setEnrichment({ lastChecked: "just now", pending: [] });
-          setNotice("Links saved. Every connected analytics source counts toward its products.");
+          setEnrichment({
+            lastChecked: "just now",
+            pending: enrichment.pending.filter((n) => n !== enriching.name),
+            needsFix: enrichment.needsFix?.filter((n) => n !== enriching.name),
+          });
+          setNotice(`Links saved for ${enriching.name}. Its events now count toward your products.`);
           backToIntegrations();
         }}
       />
@@ -200,7 +254,7 @@ export default function CommerceSettingsPage() {
   }
 
   const changeTab = (slug: string) => go({ tab: slug });
-  const openEnrich = () => go({ enrich: "1" });
+  const openEnrich = (source: Integration) => go({ enrich: source.slug });
 
   return (
     <div className="flex min-h-full flex-col">
@@ -233,12 +287,6 @@ export default function CommerceSettingsPage() {
               <LinkCard icon={Code2} label="API access" />
               <LinkCard icon={Database} label="SFTP Storage" />
             </div>
-            <EnrichmentCard
-              enrichment={enrichment}
-              catalog={integrations.filter((i) => i.kind === "catalog" && i.state === "connected").map((i) => i.name)}
-              analytics={integrations.filter((i) => i.kind === "analytics" && i.state === "connected").map((i) => i.name)}
-              onOpen={openEnrich}
-            />
             <IntegrationGroup
               title="Catalog integrations"
               items={integrations.filter((i) => i.kind === "catalog")}
@@ -246,14 +294,17 @@ export default function CommerceSettingsPage() {
               onConnect={(i) => go({ connect: i.slug, step: "details" })}
               onEnrich={openEnrich}
             />
-            <IntegrationGroup
-              title="Analytics integrations"
+            <AnalyticsIntegrations
               items={integrations.filter((i) => i.kind === "analytics")}
-              pending={enrichment.pending}
+              enrichment={enrichment}
+              catalog={integrations.filter((i) => i.kind === "catalog" && i.state === "connected").map((i) => i.name)}
               onConnect={(i) => go({ connect: i.slug, step: "details" })}
               onEnrich={openEnrich}
             />
           </TabsContent>
+
+          {/* Prototype-only: jump between states of the Analytics integrations section. */}
+          {tab === "integrations" && <UseCasePill value={useCase} onChange={pickCase} options={SETTINGS_CASES} />}
 
           {TABS.filter((t) => t.slug !== "integrations").map((t) => (
             <TabsContent key={t.slug} value={t.slug} className="mt-0">
@@ -286,67 +337,140 @@ function LinkCard({ icon: LinkIcon, label }: { icon: Icon; label: string }) {
   );
 }
 
-/** Whether shopper events from analytics are linked to catalog products, and the way in. */
-function EnrichmentCard({
+/** Share of each event linked to a product, per enriched source (dummy figures). */
+const SOURCE_RATES: Record<string, [number, number, number]> = {
+  "Wingify Data 360": [98, 97, 96],
+  "Random data": [99, 97, 98],
+};
+const EVENT_NAMES = ["Product views", "Add to cart", "Purchases"];
+
+/**
+ * Analytics integrations, with catalog enrichment built in. Connected tools sit on top, one row
+ * each with whether they're enriched and how much links; the rest are tiles to connect.
+ */
+function AnalyticsIntegrations({
+  items,
   enrichment,
   catalog,
-  analytics,
-  onOpen,
+  onConnect,
+  onEnrich,
 }: {
+  items: Integration[];
   enrichment: Enrichment;
   catalog: string[];
-  analytics: string[];
-  onOpen: () => void;
+  onConnect: (i: Integration) => void;
+  onEnrich: (i: Integration) => void;
 }) {
-  const needsWork = enrichment.pending.length > 0;
-  const list = (names: string[]) => names.join(" and ");
+  const connected = items.filter((i) => i.state === "connected");
+  const others = items.filter((i) => i.state !== "connected");
   return (
     <Card className="p-8 shadow-none">
-      <div className="flex flex-wrap items-start justify-between gap-6">
-        <div className="flex max-w-3xl gap-4">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-            <Link2 className="size-5 text-foreground" aria-hidden />
-          </span>
-          <div>
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-base font-semibold text-foreground">Catalog enrichment</h2>
-              {needsWork ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-bg px-3 py-0.5 text-sm font-medium text-warning-fg">
-                  Needs your help
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-success-bg px-3 py-0.5 text-sm font-medium text-success-fg">
-                  <span className="size-1.5 rounded-full bg-success-solid" aria-hidden />
-                  Enriched
-                </span>
-              )}
-            </div>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              {needsWork ? (
-                <>
-                  Shopper events from{" "}
-                  <span className="font-medium text-foreground">{list(enrichment.pending)}</span> aren't linked to your
-                  products yet, so they don't count toward each product's views, add to cart events and sales.
-                </>
-              ) : (
-                <>
-                  Product views, add to cart events and purchases from{" "}
-                  <span className="font-medium text-foreground">{list(analytics)}</span> are linked to the 4,860
-                  products in <span className="font-medium text-foreground">{list(catalog)}</span>.
-                </>
-              )}
-            </p>
-            <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      <h2 className="text-base font-semibold text-foreground">Analytics integrations</h2>
+
+      {connected.length > 0 && (
+        <section className="mt-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h3 className="text-sm font-medium text-foreground">Connected</h3>
+            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
               <RefreshCw className="size-3" aria-hidden />
-              Checked every day · last check {enrichment.lastChecked}
-            </p>
+              Links to the 4,860 products in {catalog.join(" and ") || "your catalog"} are checked every day · last{" "}
+              {enrichment.lastChecked}
+            </span>
           </div>
-        </div>
-        <Button variant={needsWork ? "default" : "outline"} onClick={onOpen} className="gap-2">
-          {needsWork ? "Enrich catalog" : "Review links"}
-          <ArrowRight className="size-4" aria-hidden />
-        </Button>
-      </div>
+          <ul className="mt-3 divide-y divide-border rounded-lg border border-border">
+            {connected.map((source) => {
+              const SourceIcon = source.icon;
+              const pending = enrichment.pending.includes(source.name);
+              const fix = !pending && !!enrichment.needsFix?.includes(source.name);
+              const rates: [number, number, number] = fix ? [97, 84, 84] : (SOURCE_RATES[source.name] ?? [98, 97, 96]);
+              return (
+                <li key={source.slug} className="flex flex-wrap items-center gap-x-8 gap-y-3 px-5 py-4">
+                  <div className="flex w-60 min-w-0 items-center gap-3">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+                      <SourceIcon className="size-4 text-foreground" aria-hidden />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-foreground">{source.name}</p>
+                      {pending ? (
+                        <span className="mt-0.5 inline-flex items-center rounded-full bg-danger-bg px-2 text-xs font-medium text-danger-fg">
+                          Not enriched yet
+                        </span>
+                      ) : fix ? (
+                        <span className="mt-0.5 inline-flex items-center rounded-full bg-warning-bg px-2 text-xs font-medium text-warning-fg">
+                          Needs improvement
+                        </span>
+                      ) : (
+                        <span className="mt-0.5 inline-flex items-center gap-1.5 rounded-full bg-success-bg px-2 text-xs font-medium text-success-fg">
+                          <span className="size-1.5 rounded-full bg-success-solid" aria-hidden />
+                          Enriched
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <dl className="grid min-w-[300px] flex-1 grid-cols-3 gap-6">
+                    {EVENT_NAMES.map((label, i) => (
+                      <div key={label}>
+                        <dt className="text-xs text-muted-foreground">{label}</dt>
+                        <dd
+                          className={cn(
+                            "mt-0.5 text-sm font-medium tabular-nums",
+                            fix && rates[i] < 90 ? "text-warning-fg" : "text-foreground"
+                          )}
+                        >
+                          {pending ? <span className="text-muted-foreground">Not linked</span> : `${rates[i]}% linked`}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+
+                  <div className="ml-auto flex items-center gap-2">
+                    <Button
+                      variant={pending || fix ? "default" : "outline"}
+                      size="sm"
+                      className="w-36 gap-1.5"
+                      onClick={() => onEnrich(source)}
+                    >
+                      {pending ? "Enrich catalog" : fix ? "Fix links" : "Review links"}
+                      <ArrowRight className="size-3.5" aria-hidden />
+                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="size-8" aria-label={`${source.name} options`}>
+                          <MoreHorizontal className="size-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem>Edit connection</DropdownMenuItem>
+                        <DropdownMenuItem>Sync now</DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem>Disconnect</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {others.length > 0 && (
+        <section className="mt-8">
+          <h3 className="text-sm font-medium text-foreground">{connected.length > 0 ? "Add another" : "Connect one to enrich your catalog"}</h3>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {others.map((item) => (
+              <IntegrationTile
+                key={item.slug}
+                item={item}
+                needsEnrich={false}
+                onConnect={() => onConnect(item)}
+                onEnrich={() => onEnrich(item)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
     </Card>
   );
 }
@@ -362,7 +486,7 @@ function IntegrationGroup({
   items: Integration[];
   pending: string[];
   onConnect: (i: Integration) => void;
-  onEnrich: () => void;
+  onEnrich: (i: Integration) => void;
 }) {
   return (
     <Card className="p-8 shadow-none">
@@ -374,7 +498,7 @@ function IntegrationGroup({
             item={item}
             needsEnrich={pending.includes(item.name)}
             onConnect={() => onConnect(item)}
-            onEnrich={onEnrich}
+            onEnrich={() => onEnrich(item)}
           />
         ))}
       </div>
@@ -401,7 +525,7 @@ function IntegrationTile({
         <span className="truncate text-base font-medium text-foreground" title={name}>
           {name}
         </span>
-        {managed && (
+        {state === "connected" && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="ml-auto size-7 shrink-0" aria-label={`${name} options`}>
@@ -499,10 +623,20 @@ function SubCrumbs({
 }
 
 /** Already enriched → the "everything linked" case; a source still waiting → the usual store with fixes. */
-function EnrichView({ allLinked, onBack, onLive }: { allLinked: boolean; onBack: () => void; onLive: () => void }) {
+function EnrichView({
+  source,
+  allLinked,
+  onBack,
+  onLive,
+}: {
+  source: string;
+  allLinked: boolean;
+  onBack: () => void;
+  onLive: () => void;
+}) {
   return (
     <div className="px-12 pb-28 pt-8">
-      <SubCrumbs current="Enrich catalog" parent={{ label: "Integrations", onClick: onBack }} />
+      <SubCrumbs current={`Enrich catalog · ${source}`} parent={{ label: "Integrations", onClick: onBack }} />
       <LinkEventsV4 embedded={{ scenario: allLinked ? "healthy" : "typical", entry: "review", onBack, onLinked: () => {}, onLive, previewOpen: true, doneLabel: "Save", skipLoader: allLinked }} />
     </div>
   );
@@ -740,7 +874,7 @@ function DoneStep({ source, enriched, onFinish }: { source: string; enriched: bo
             ) : (
               <>
                 <Clock className="size-4" aria-hidden /> Not linked to your catalog yet. Finish it any time from
-                Settings → Integrations → Catalog enrichment.
+                Settings → Integrations → Analytics integrations.
               </>
             )}
           </li>

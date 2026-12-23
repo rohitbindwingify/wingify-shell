@@ -10,13 +10,18 @@ import { cn } from "@/lib/utils";
 
 const STORE_KEY = "use-case-pill-pos";
 
-export default function UseCasePill({
+type UseCase<T extends string> = { id: T; label: string; note: string };
+
+export default function UseCasePill<T extends string = ScenarioId>({
   value,
   onChange,
+  options = SCENARIOS as unknown as UseCase<T>[],
   defaultClassName = "bottom-5 right-5",
 }: {
-  value: ScenarioId;
-  onChange: (s: ScenarioId) => void;
+  value: T;
+  onChange: (s: T) => void;
+  /** The cases to pick from. Defaults to the Get started linking cases. */
+  options?: UseCase<T>[];
   /** Where it sits before it's ever moved. */
   defaultClassName?: string;
 }) {
@@ -71,12 +76,12 @@ export default function UseCasePill({
         <GripVertical className="size-3.5" aria-hidden />
       </span>
       <span className="text-xs text-muted-foreground">Use case</span>
-      <Select value={value} onValueChange={(v) => onChange(v as ScenarioId)}>
+      <Select value={value} onValueChange={(v) => onChange(v as T)}>
         <SelectTrigger className="h-8 w-44 rounded-full border-0 bg-transparent text-xs shadow-none">
           <SelectValue />
         </SelectTrigger>
         <SelectContent align="end" side="top">
-          {SCENARIOS.map((s) => (
+          {options.map((s) => (
             <SelectItem key={s.id} value={s.id} className="text-xs">
               <span className="font-medium">{s.label}</span>
               <span className="block text-muted-foreground">{s.note}</span>
