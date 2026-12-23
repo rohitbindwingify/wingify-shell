@@ -17,6 +17,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  AlertTriangle,
   CircleHelp,
   Copy,
   Eye,
@@ -58,7 +59,6 @@ import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, Sele
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import {
   CATALOG_FIELDS,
@@ -941,51 +941,6 @@ const EVENT_PROPERTIES: Record<EventId, { path: string; sample: string }[]> = {
   ],
 };
 
-type Take = "whole" | "after" | "before" | "pattern";
-const TAKE_LABEL: Record<Take, string> = {
-  whole: "Whole value",
-  after: "Text after",
-  before: "Text before",
-  pattern: "Regular expression",
-};
-/** Like app-v3's match-type help text. */
-const TAKE_HINT: Record<Exclude<Take, "whole">, { help: string; placeholder: string }> = {
-  after: { help: "Keeps the text after the last match", placeholder: "e.g. nvfl-" },
-  before: { help: "Keeps the text before the first match", placeholder: "e.g. -" },
-  pattern: { help: "Keeps the first part that matches the regular expression", placeholder: "e.g. [A-Z]\\d{5}" },
-};
-
-/** app-v3 field label: text plus a (?) tooltip. */
-function FieldLabel({ htmlFor, label, help }: { htmlFor?: string; label: string; help: string }) {
-  return (
-    <label htmlFor={htmlFor} className="mb-2 flex items-center gap-1 text-sm font-medium text-foreground">
-      <span>{label}</span>
-      <TooltipProvider delayDuration={150}>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button type="button" className="text-muted-foreground hover:text-foreground" aria-label={`About ${label}`}>
-              <CircleHelp className="size-4" aria-hidden />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent className="max-w-xs">{help}</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    </label>
-  );
-}
-
-function takeFrom(value: string, take: Take, arg: string): string {
-  if (take === "whole" || !arg) return value;
-  // No separator in the value: keep it whole, like "M41112" for "before -".
-  if (take === "after") return value.includes(arg) ? value.slice(value.lastIndexOf(arg) + arg.length) : value;
-  if (take === "before") return value.includes(arg) ? value.slice(0, value.indexOf(arg)) : value;
-  try {
-    return value.match(new RegExp(arg))?.[0] ?? "";
-  } catch {
-    return "";
-  }
-}
-
 /** How well a value of this shape tends to find products, per built-in catalog field (dummy). */
 function estimateRates(v: string): KeyOption["rates"] {
   if (/\/products\//.test(v)) return { link: v.includes("?") ? 88 : 96 };
@@ -996,11 +951,96 @@ function estimateRates(v: string): KeyOption["rates"] {
   return {};
 }
 
+/* ---------------- Add custom property (mirrors Commerce's field picker + live preview) ---------------- */
+
+type PropGroup = "Page" | "Product" | "Order";
+function propGroup(path: string): PropGroup {
+  if (path.startsWith("items[]")) return "Product";
+  if (path.startsWith("page_") || path === "content_group" || path === "language") return "Page";
+  return "Order";
+}
+const isNumberValue = (v: string) => /^\d+(\.\d+)?$/.test(v);
+
+/** abc / 123 glyph, like the Commerce app's type marks. */
+function TypeGlyph({ value }: { value: string }) {
+  return (
+    <span className="w-6 shrink-0 font-mono text-[10px] text-muted-foreground" aria-hidden>
+      {isNumberValue(value) ? "123" : "abc"}
+    </span>
+  );
+}
+
+/** Ten recent events, one per catalog product (dummy). */
+const RECENT_COUNT = 10;
+function recentValue(event: EventId, path: string, i: number): string {
+  const p = CATALOG_PRODUCTS[i % CATALOG_PRODUCTS.length];
+  const s = slug(p.name);
+  const price = String(500 + ((p.name.length * 397) % 6000));
+  switch (path) {
+    case "page_location":
+      return i === RECENT_COUNT - 1
+        ? "https://louisvuitton.com/fra-fr/stories/fashion-show"
+        : `https://louisvuitton.com/fra-fr/products/${s}${["?utm_source=mail", "?utm_source=instagram", ""][i % 3]}`;
+    case "page_title":
+      return `${p.name} | Louis Vuitton`;
+    case "page_referrer":
+      return i % 2 ? "https://www.google.com/" : "https://www.instagram.com/";
+    case "items[].item_id":
+      return event === "cart" && i % 3 === 0 ? `${p.id}-NEW` : p.id;
+    case "items[].item_name":
+      return p.name;
+    case "items[].price":
+      return price;
+    case "value":
+      return `${price}.00`;
+    case "transaction_id":
+      return `LV-${884120 + i * 7}`;
+    default:
+      return EVENT_PROPERTIES[event].find((x) => x.path === path)?.sample ?? "";
+  }
+}
+
+function extractPart(value: string, after: string, before: string): string {
+  let x = value;
+  if (after) {
+    const i = x.indexOf(after);
+    if (i < 0) return "";
+    x = x.slice(i + after.length);
+  }
+  if (before) {
+    const j = x.indexOf(before);
+    if (j >= 0) x = x.slice(0, j);
+  }
+  return x;
+}
+
+type Cleanup = { spaces: boolean; caseless: boolean };
+function findProduct(value: string, c: Cleanup): { product: CatalogProduct; field: CatalogField } | null {
+  if (!value) return null;
+  const norm = (x: string) => {
+    let y = c.spaces ? x.replace(/\s+/g, "") : x;
+    if (c.caseless) y = y.toLowerCase();
+    return y;
+  };
+  const v = norm(value);
+  for (const product of CATALOG_PRODUCTS) {
+    const s = slug(product.name);
+    const tries: [string, CatalogField][] = [
+      [product.id, "id"],
+      [product.name, "name"],
+      [s, "link"],
+      [`https://louisvuitton.com/products/${s}`, "link"],
+    ];
+    const hit = tries.find(([t]) => norm(t) === v);
+    if (hit) return { product, field: hit[1] };
+  }
+  return null;
+}
+
 function CustomPropertyDialog({
   open,
   onOpenChange,
   event,
-  customFields,
   onCreate,
 }: {
   open: boolean;
@@ -1010,43 +1050,40 @@ function CustomPropertyDialog({
   onCreate: (k: KeyOption) => void;
 }) {
   const props = EVENT_PROPERTIES[event.id];
-  const [path, setPath] = useState(props[0]?.path ?? "");
-  const [take, setTake] = useState<Take>("whole");
-  const [arg, setArg] = useState("");
-  const [name, setName] = useState("");
-  const [keyOpen, setKeyOpen] = useState(false);
-  const [keyQuery, setKeyQuery] = useState("");
-  const prop = props.find((p) => p.path === path);
-  const badRegex =
-    take === "pattern" &&
-    !!arg &&
-    (() => {
-      try {
-        new RegExp(arg);
-        return false;
-      } catch {
-        return true;
-      }
-    })();
-  const result = prop && !badRegex ? takeFrom(prop.sample, take, arg) : "";
-  const base = estimateRates(result);
-  const draft: KeyOption = {
-    id: "draft",
-    path: "",
-    label: "",
-    sample: result,
-    rates: base,
-    gains: {},
+  const [path, setPath] = useState("");
+  const [part, setPart] = useState(false);
+  const [after, setAfter] = useState("");
+  const [before, setBefore] = useState("");
+  const [cleanOpen, setCleanOpen] = useState(false);
+  const [clean, setClean] = useState<Cleanup>({ spaces: false, caseless: false });
+  const [eventIndex, setEventIndex] = useState(0);
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  const extract = (v: string) => {
+    const x = part ? extractPart(v, after, before) : v;
+    return clean.spaces ? x.replace(/\s+/g, "") : x;
   };
-  const rates = { ...base, ...Object.fromEntries(customFields.map((cf) => [cf.id, cf.rateFor(draft)])) };
-  const bestField = Object.entries(rates).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))[0];
-  const fieldLabel = [...CATALOG_FIELDS, ...customFields].find((f) => f.id === bestField?.[0])?.label;
+  const values = path ? Array.from({ length: RECENT_COUNT }, (_, i) => recentValue(event.id, path, i)) : [];
+  const results = values.map((v) => findProduct(extract(v), clean));
+  const hits = results.filter(Boolean).length;
+  const original = values[eventIndex] ?? "";
+  const extracted = extract(original);
+  const match = results[eventIndex];
+  const fieldCounts = results.reduce<Partial<Record<CatalogField, number>>>((acc, r) => {
+    if (r) acc[r.field] = (acc[r.field] ?? 0) + 1;
+    return acc;
+  }, {});
+  const bestField = (Object.entries(fieldCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? undefined) as CatalogField | undefined;
+  const ready = !!path && (!part || !!after || !!before);
 
   const reset = () => {
-    setPath(props[0]?.path ?? "");
-    setTake("whole");
-    setArg("");
-    setName("");
+    setPath("");
+    setPart(false);
+    setAfter("");
+    setBefore("");
+    setCleanOpen(false);
+    setClean({ spaces: false, caseless: false });
+    setEventIndex(0);
   };
 
   return (
@@ -1057,168 +1094,191 @@ function CustomPropertyDialog({
         if (!v) reset();
       }}
     >
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>New {event.label.toLowerCase().replace(/s$/, "")} property mapping</DialogTitle>
-          <DialogDescription>Map the fields below to the key in your analytics event that holds the product.</DialogDescription>
+      <DialogContent className="gap-0 p-0 sm:max-w-4xl">
+        <DialogHeader className="border-b border-border px-6 py-5">
+          <DialogTitle>Add custom property</DialogTitle>
+          <DialogDescription>
+            Pick the property in your {SOURCE.name} {SIGNAL[event.id].unit} that holds the product.
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-5">
-          <div>
-            <FieldLabel
-              label="Event key"
-              help="The key in each event that holds the product, like items[].item_id. Pick one we’ve seen, or type your own."
-            />
-            <Popover
-              open={keyOpen}
-              onOpenChange={(v) => {
-                setKeyOpen(v);
-                if (!v) setKeyQuery("");
-              }}
-            >
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  role="combobox"
-                  aria-expanded={keyOpen}
-                  className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-left font-mono text-xs text-foreground"
-                >
-                  <span className="truncate">{path}</span>
-                  <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-                <Command>
-                  <CommandInput placeholder="Search keys" value={keyQuery} onValueChange={setKeyQuery} />
-                  <CommandList>
-                    <CommandEmpty>No key found</CommandEmpty>
-                    {props.map((p) => (
-                      <CommandItem
-                        key={p.path}
-                        value={p.path}
-                        onSelect={() => {
-                          setPath(p.path);
-                          setKeyOpen(false);
-                          setKeyQuery("");
-                        }}
-                        className="flex-col items-start gap-0.5"
-                      >
-                        <span className="font-mono text-xs">{p.path}</span>
-                        <span className="w-full truncate text-xs text-muted-foreground">e.g. {p.sample}</span>
-                      </CommandItem>
-                    ))}
-                    {keyQuery.trim() && !props.some((p) => p.path === keyQuery.trim()) && (
-                      <CommandItem
-                        value={`use ${keyQuery}`}
-                        onSelect={() => {
-                          setPath(keyQuery.trim());
-                          setKeyOpen(false);
-                          setKeyQuery("");
-                        }}
-                      >
-                        <Plus className="size-3.5" aria-hidden /> Use <span className="font-mono text-xs">{keyQuery.trim()}</span>
-                      </CommandItem>
-                    )}
-                  </CommandList>
-                </Command>
-              </PopoverContent>
-            </Popover>
+        <div className="grid gap-6 px-6 py-6 md:grid-cols-2">
+          {/* ---- Left: settings ---- */}
+          <div className="space-y-6">
+            <div>
+              <p className="mb-2 text-sm font-medium text-foreground">Event property</p>
+              <PropertyPicker
+                open={pickerOpen}
+                onOpenChange={setPickerOpen}
+                props={props}
+                value={path}
+                onPick={(p) => {
+                  setPath(p);
+                  setPickerOpen(false);
+                }}
+              />
+            </div>
+
+            <div className={cn(!path && "pointer-events-none opacity-50")}>
+              <p className="mb-2 text-sm font-medium text-foreground">Value to use</p>
+              <Tabs value={part ? "part" : "full"} onValueChange={(v) => setPart(v === "part")}>
+                <TabsList>
+                  <TabsTrigger value="full">Full value</TabsTrigger>
+                  <TabsTrigger value="part">Part of the value</TabsTrigger>
+                </TabsList>
+              </Tabs>
+              {part && (
+                <div className="mt-3 space-y-2">
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="space-y-1.5">
+                      <span className="text-xs text-muted-foreground">Text after</span>
+                      <Input className="h-9 font-mono text-xs" value={after} onChange={(e) => setAfter(e.target.value)} placeholder="e.g. /products/" />
+                    </label>
+                    <label className="space-y-1.5">
+                      <span className="text-xs text-muted-foreground">Text before</span>
+                      <Input className="h-9 font-mono text-xs" value={before} onChange={(e) => setBefore(e.target.value)} placeholder="e.g. ?" />
+                    </label>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Keeps only what sits between these two.</p>
+                </div>
+              )}
+            </div>
+
+            <div className={cn("rounded-xl border border-border", !path && "pointer-events-none opacity-50")}>
+              <button
+                type="button"
+                onClick={() => setCleanOpen((o) => !o)}
+                aria-expanded={cleanOpen}
+                className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-foreground"
+              >
+                <span>
+                  Clean up value <span className="font-normal text-muted-foreground">(optional)</span>
+                </span>
+                <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", cleanOpen && "rotate-180")} aria-hidden />
+              </button>
+              {cleanOpen && (
+                <div className="space-y-3 border-t border-border px-4 py-3">
+                  {(
+                    [
+                      ["spaces", "Remove spaces"],
+                      ["caseless", "Ignore upper/lower case"],
+                    ] as const
+                  ).map(([k, label]) => (
+                    <label key={k} className="flex items-center justify-between gap-3 text-sm text-foreground">
+                      {label}
+                      <Switch checked={clean[k]} onCheckedChange={(v) => setClean((c) => ({ ...c, [k]: v }))} />
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
-          <div>
-            <FieldLabel
-              label="Value to use"
-              help="Use the whole value, or keep only the part that holds the product, like M40995 from nvfl-M40995."
-            />
-            <Tabs value={take === "whole" ? "whole" : "part"} onValueChange={(v) => setTake(v === "whole" ? "whole" : "before")}>
-              <TabsList>
-                <TabsTrigger value="whole">Whole value</TabsTrigger>
-                <TabsTrigger value="part">Part of the value</TabsTrigger>
-              </TabsList>
-            </Tabs>
-            {take !== "whole" && (
-              <div className="mt-3 space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <Select value={take} onValueChange={(v) => setTake(v as Take)}>
-                    <SelectTrigger className="h-9 w-52 shrink-0" aria-label="Match type">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(["after", "before", "pattern"] as const).map((t) => (
-                        <SelectItem key={t} value={t}>
-                          {TAKE_LABEL[t]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Input
-                    className="h-9 font-mono text-xs"
-                    value={arg}
-                    onChange={(e) => setArg(e.target.value)}
-                    placeholder={TAKE_HINT[take].placeholder}
-                    aria-label="Match value"
-                    aria-invalid={badRegex}
-                  />
+          {/* ---- Right: live preview on recent events ---- */}
+          <div className="flex flex-col rounded-xl border border-border bg-muted/40">
+            <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+              <span className="shrink-0 text-xs text-muted-foreground">Preview with</span>
+              <Select value={String(eventIndex)} onValueChange={(v) => setEventIndex(Number(v))} disabled={!path}>
+                <SelectTrigger className="h-8 flex-1 bg-background text-xs" aria-label="Recent event">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Array.from({ length: RECENT_COUNT }, (_, i) => (
+                    <SelectItem key={i} value={String(i)} className="text-xs">
+                      Recent event · {i * 3 + 2} min ago
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 shrink-0 px-2 text-xs"
+                disabled={!path}
+                onClick={() => setEventIndex((i) => (i + 1 + Math.floor(Math.random() * (RECENT_COUNT - 1))) % RECENT_COUNT)}
+              >
+                Shuffle <RefreshCw aria-hidden />
+              </Button>
+            </div>
+
+            {!path ? (
+              <p className="flex flex-1 items-center justify-center px-6 py-12 text-center text-sm text-muted-foreground">
+                Choose an event property to see it on your recent {SIGNAL[event.id].unit}.
+              </p>
+            ) : (
+              <dl className="flex-1 divide-y divide-border text-sm">
+                <div className="px-4 py-3">
+                  <dt className="text-xs text-muted-foreground">Original value</dt>
+                  <dd className="mt-1 break-all font-mono text-xs text-foreground">
+                    <Highlighted text={original} part={part && extracted ? extracted : ""} />
+                  </dd>
                 </div>
-                {badRegex ? (
-                  <p className="text-xs text-danger-fg">Invalid regex</p>
+                <div className="px-4 py-3">
+                  <dt className="text-xs text-muted-foreground">Value used</dt>
+                  <dd className="mt-1 break-all font-mono text-xs font-medium text-foreground">
+                    {extracted || <span className="font-sans font-normal text-muted-foreground">No value found</span>}
+                  </dd>
+                </div>
+                <div className="px-4 py-3">
+                  <dt className="text-xs text-muted-foreground">Matched product</dt>
+                  <dd className="mt-1.5">
+                    {match ? (
+                      <span className="flex items-center gap-2.5">
+                        <ProductThumb name={match.product.name} />
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium text-foreground">{match.product.name}</span>
+                          <span className="block text-xs text-muted-foreground">Product ID {match.product.id}</span>
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">No product found</span>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+            )}
+
+            {path && (
+              <div className="p-3">
+                {hits > 0 ? (
+                  <p className="flex items-center gap-2 rounded-lg bg-success-bg px-3 py-2.5 text-sm text-success-fg">
+                    <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+                    Matches a product in {hits} of {RECENT_COUNT} recent {SIGNAL[event.id].unit}
+                  </p>
                 ) : (
-                  <p className="text-xs text-muted-foreground">{TAKE_HINT[take].help}</p>
+                  <p className="flex items-start gap-2 rounded-lg bg-warning-bg px-3 py-2.5 text-sm text-warning-fg">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    <span>
+                      No products matched in {RECENT_COUNT} recent {SIGNAL[event.id].unit}.{" "}
+                      {part ? "Check the text before and after the value." : "Try Part of the value to keep only the product part."}
+                    </span>
+                  </p>
                 )}
               </div>
             )}
           </div>
-
-          <div>
-            <FieldLabel htmlFor="prop-name" label="Property name" help="How this property shows up in your rules." />
-            <Input
-              id="prop-name"
-              className="h-9"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={take === "whole" ? `e.g. ${prop?.path ?? path}` : "e.g. Model code"}
-            />
-          </div>
-
-          <div className="rounded-xl bg-muted/50 p-4 text-xs">
-            <p className="text-muted-foreground">Test on a real event</p>
-            <p className="mt-1.5 break-all font-mono text-muted-foreground">{prop ? prop.sample : "No events with this key yet"}</p>
-            {prop && (
-              <p className="mt-1 break-all font-mono text-foreground">
-                → {result || <span className="text-warning-fg">No value found</span>}
-              </p>
-            )}
-            <p className="mt-3 flex items-center gap-1.5 border-t border-border pt-3 text-foreground">
-              {bestField && (bestField[1] ?? 0) > 0 ? (
-                <>
-                  <CheckCircle2 className="size-4 shrink-0 text-success-fg" aria-hidden />
-                  <span>
-                    Successfully matched about <span className="font-semibold">{bestField[1]}%</span> of{" "}
-                    {SIGNAL[event.id].unit}, by {fieldLabel}.
-                  </span>
-                </>
-              ) : (
-                <span className="text-muted-foreground">No match found in your catalog yet.</span>
-              )}
-            </p>
-          </div>
         </div>
 
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+        <DialogFooter className="border-t border-border px-6 py-4">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button
-            disabled={!path.trim() || badRegex || (take !== "whole" && !arg)}
+            disabled={!ready}
             onClick={() => {
-              const [t, a] = [take, arg];
+              const [a, b, c, isPart] = [after, before, clean, part];
+              const run = (v: string) => {
+                const x = isPart ? extractPart(v, a, b) : v;
+                return c.spaces ? x.replace(/\s+/g, "") : x;
+              };
+              const rate = Math.min(98, Math.round((hits / RECENT_COUNT) * 100));
               const custom: CustomKey = {
                 id: `custom-${Date.now()}`,
-                extract: (v) => takeFrom(v, t, a),
-                path: take === "whole" ? path : `${path} → ${TAKE_LABEL[take].replace("…", "").toLowerCase()} ${arg}`,
-                label: name.trim() || (take === "whole" ? path : `Custom: ${path}`),
-                sample: result || path,
-                rates: base,
+                extract: run,
+                path: isPart ? `${path} → between “${a}” and “${b}”` : path,
+                label: isPart ? `${path} (part)` : path,
+                sample: extracted || path,
+                rates: bestField ? { [bestField]: rate } : {},
                 gains: {},
               };
               onCreate(custom);
@@ -1226,11 +1286,110 @@ function CustomPropertyDialog({
               reset();
             }}
           >
-            Create mapping
+            Add property
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Shows the kept part of a value in bold, the rest muted. */
+function Highlighted({ text, part }: { text: string; part: string }) {
+  const i = part ? text.indexOf(part) : -1;
+  if (i < 0) return <>{text}</>;
+  return (
+    <>
+      <span className="text-muted-foreground">{text.slice(0, i)}</span>
+      <mark className="rounded bg-foreground/10 px-0.5 font-medium text-foreground">{part}</mark>
+      <span className="text-muted-foreground">{text.slice(i + part.length)}</span>
+    </>
+  );
+}
+
+/** Commerce's field picker: search, filter tabs, list on the left, details on the right. */
+function PropertyPicker({
+  open,
+  onOpenChange,
+  props,
+  value,
+  onPick,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  props: { path: string; sample: string }[];
+  value: string;
+  onPick: (path: string) => void;
+}) {
+  const [tab, setTab] = useState<"All" | PropGroup>("All");
+  const [active, setActive] = useState("");
+  const groups = (["Page", "Product", "Order"] as const).filter((g) => props.some((p) => propGroup(p.path) === g));
+  const shown = props.filter((p) => tab === "All" || propGroup(p.path) === tab);
+  const current = props.find((p) => p.path === value);
+  const focus = props.find((p) => p.path.toLowerCase() === active.toLowerCase()) ?? shown[0];
+
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          role="combobox"
+          aria-expanded={open}
+          className="flex h-10 w-full items-center gap-2 rounded-md border border-input bg-background px-3 text-left text-sm"
+        >
+          {current ? (
+            <>
+              <TypeGlyph value={current.sample} />
+              <span className="flex-1 truncate font-medium text-foreground">{current.path}</span>
+            </>
+          ) : (
+            <span className="flex-1 text-muted-foreground">Choose a property</span>
+          )}
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[600px] p-0" align="start">
+        <Command value={active} onValueChange={setActive}>
+          <CommandInput placeholder="Search a property…" autoFocus />
+          <div className="flex gap-1 border-b border-border px-3 py-2">
+            {(["All", ...groups] as const).map((g) => (
+              <Button
+                key={g}
+                variant={tab === g ? "secondary" : "ghost"}
+                size="sm"
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setTab(g)}
+              >
+                {g === "All" ? "All" : `${g} info`}
+              </Button>
+            ))}
+          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)_240px]">
+            <CommandList className="max-h-72 border-r border-border">
+              <CommandEmpty>No property found</CommandEmpty>
+              {shown.map((p) => (
+                <CommandItem key={p.path} value={p.path} onSelect={() => onPick(p.path)} className="flex-col items-start gap-0.5 py-2 data-[selected=true]:bg-muted data-[selected=true]:text-foreground">
+                  <span className="text-sm font-medium">{p.path}</span>
+                  <span className="w-full truncate text-xs text-muted-foreground">{p.sample}</span>
+                </CommandItem>
+              ))}
+            </CommandList>
+            {focus && (
+              <div className="space-y-3 p-4 text-sm">
+                <p className="font-semibold text-foreground">{focus.path}</p>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">From {SOURCE.name}</p>
+                <dl className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
+                  <dt className="text-muted-foreground">Type</dt>
+                  <dd className="text-foreground">{isNumberValue(focus.sample) ? "Number" : "Text"}</dd>
+                  <dt className="text-muted-foreground">Example</dt>
+                  <dd className="break-all text-foreground">{focus.sample}</dd>
+                </dl>
+              </div>
+            )}
+          </div>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -1969,6 +2128,7 @@ function SentenceBuilder({
       {status.state !== "tooFew" && (() => {
         const matched = Math.round((event.volume * status.rate) / 100);
         const unknown = event.volume - matched;
+        const sig = SIGNAL[event.id];
         const start = event.detected ? rateFor(event, event.detected) : 0;
         const delta = Math.round((event.volume * (status.rate - start)) / 100);
         const gaps = gapsFor(checkSamples(event, rule, extras, customFields), unknown).map((g) => ({
@@ -1982,60 +2142,49 @@ function SentenceBuilder({
                 : undefined,
         }));
         return (
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3">
-            <div className="rounded-xl border border-border bg-background p-4">
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <CheckCircle2 className="size-3.5 text-success-fg" aria-hidden /> Product found
-              </p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">{fmt(matched)}</p>
+          <div className="rounded-xl border border-border bg-background px-4 pt-3">
+            <p className="flex flex-wrap items-baseline gap-x-2 pb-2 text-sm">
+              <span className="flex items-center gap-1.5 self-center font-semibold text-foreground">
+                {unknown > 0 && <AlertTriangle className="size-4 shrink-0 text-warning-fg" aria-hidden />}
+                {fmt(unknown)} {sig.unit} not found
+              </span>
               {delta !== 0 && (
-                <p className={cn("mt-0.5 text-xs font-medium", delta > 0 ? "text-success-fg" : "text-danger-fg")}>
+                <span className={cn("text-xs font-medium", delta > 0 ? "text-success-fg" : "text-danger-fg")}>
                   {delta > 0 ? "+" : "−"}
-                  {fmt(Math.abs(delta))} with your changes
-                </p>
-              )}
-            </div>
-
-            <div className="rounded-xl border border-dashed border-border p-4">
-              <p className="flex items-baseline justify-between gap-3">
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <CircleHelp className="size-3.5" aria-hidden /> Product unknown
+                  {fmt(Math.abs(delta))} found with your changes
                 </span>
-                <span className="text-2xl font-semibold tabular-nums text-foreground">{fmt(unknown)}</span>
-              </p>
-              {unknown === 0 || gaps.length === 0 ? (
-                <p className="mt-2 text-xs text-muted-foreground">Nothing left unknown.</p>
-              ) : (
-                <ul className="mt-3 divide-y divide-border border-t border-border">
-                  {gaps.map((g) => (
-                    <li key={g.what} className="flex items-center gap-3 py-2.5">
-                      <span
-                        className={cn(
-                          "w-[72px] shrink-0 rounded-full px-2 py-0.5 text-center text-[10px] font-semibold uppercase tracking-wide",
-                          g.where === "Analytics" ? "bg-muted text-foreground" : "border border-border text-muted-foreground"
-                        )}
-                      >
-                        {g.where}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm text-foreground">{g.what}</span>
-                        <code className="block truncate font-mono text-[11px] text-muted-foreground">{g.example}</code>
-                      </span>
-                      <span className="shrink-0 text-sm tabular-nums text-foreground">~{fmt(g.n)}</span>
-                      <span className="w-14 shrink-0 text-right">
-                        {g.fix ? (
-                          <Button variant="outline" size="sm" className="h-7 px-2" onClick={g.fix.apply}>
-                            Fix
-                          </Button>
-                        ) : (
-                          <span className="text-[11px] text-muted-foreground">{g.where === "Catalog" ? "Check catalog" : "Nothing to fix"}</span>
-                        )}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
               )}
-            </div>
+            </p>
+            {unknown === 0 || gaps.length === 0 ? (
+              <p className="pb-3 text-xs text-muted-foreground">Every {sig.unit.replace(/s$/, "")} is linked to a product.</p>
+            ) : (
+              <ul className="divide-y divide-border border-t border-border">
+                {/* Fixable first; the ones nobody can fix go last, greyed out. */}
+                {[...gaps].sort((x, y) => Number(!x.fix) - Number(!y.fix)).map((g) => (
+                  <li key={g.what} className={cn("flex items-center gap-3 py-2.5", !g.fix && "opacity-60")}>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2 text-sm text-foreground">
+                        {g.what}
+                        {g.where === "Catalog" && (
+                          <span className="rounded-full border border-border px-1.5 text-[10px] font-medium text-muted-foreground">Catalog</span>
+                        )}
+                      </span>
+                      <code className="block truncate font-mono text-[11px] text-muted-foreground">{g.example}</code>
+                    </span>
+                    <span className="w-12 shrink-0 text-right text-sm tabular-nums text-foreground">~{fmt(g.n)}</span>
+                    <span className="w-[76px] shrink-0 whitespace-nowrap text-right">
+                      {g.fix ? (
+                        <Button variant="outline" size="sm" className="h-7 px-2" onClick={g.fix.apply}>
+                          Fix
+                        </Button>
+                      ) : (
+                        <span className="text-[11px] text-muted-foreground">{g.where === "Catalog" ? "Check catalog" : "Nothing to fix"}</span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         );
       })()}
