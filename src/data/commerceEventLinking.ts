@@ -12,7 +12,7 @@ export type CatalogField = "link" | "id" | "variantSku" | "name";
 export type CleanupId = "dropQuery" | "dropLocale" | "beforeDash" | "lowercase";
 
 export const CATALOG_FIELDS: { id: CatalogField; label: string; sample: string }[] = [
-  { id: "link", label: "Product link", sample: "https://louisvuitton.com/products/lv-trainer-sneaker" },
+  { id: "link", label: "Product URL", sample: "https://louisvuitton.com/products/lv-trainer-sneaker" },
   { id: "id", label: "Product ID", sample: "1A9JH1" },
   { id: "variantSku", label: "Variant SKU", sample: "1A9JH1-42" },
   { id: "name", label: "Product name", sample: "LV Trainer Sneaker" },
@@ -328,7 +328,7 @@ export const ESTIMATE_COVERAGE = 71;
 
 export const TECH_MESSAGE = `Hi team,
 
-Our purchase events don't say which products were bought, so Wingify Commerce can't count sales per product.
+Our purchase events don’t say which products were bought, so Wingify Commerce can’t count sales per product.
 
 Could you add the products to each purchase event? For every order line, send:
 • item_id: the product ID, the same one as in our product feed
@@ -341,7 +341,7 @@ Once it's live, Wingify will detect it automatically within a day.`;
 /** Fix instructions that work for a person or an AI assistant: context, the change, an example, how to check. */
 export const FIX_INSTRUCTIONS = `Task: add the products to every purchase (order) event on louisvuitton.com.
 
-Why: purchase events arrive with an order total but no products, so sales can't be counted per product.
+Why: purchase events arrive with an order total but no products, so sales can’t be counted per product.
 
 What to change: for every order, send one entry per product bought, with
 - item_id: the product ID, the same one used in the product catalog (e.g. M40995)
@@ -390,7 +390,7 @@ export const PREVIEW_PRODUCTS: PreviewProduct[] = [
     purchases: 12,
     revenue: 54000,
     notLinked: {
-      views: { sample: "/fra-fr/products/floral-evening-gown?utm_source=mail", reason: "Its link has extra parts, like /fra-fr" },
+      views: { sample: "/fra-fr/products/floral-evening-gown?utm_source=mail", reason: "Its URL has a language folder, like /fra-fr" },
     },
   },
   {

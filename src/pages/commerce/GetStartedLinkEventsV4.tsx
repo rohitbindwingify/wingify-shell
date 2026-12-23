@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
-  BookOpen,
+  ExternalLink,
   ArrowRight,
   Check,
   CheckCircle2,
@@ -32,7 +32,7 @@ import {
   ShoppingCart,
   Sparkles,
   Trophy,
-  Wand2,
+  SlidersHorizontal,
   X,
 } from "@/components/icons/protoLucide";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -160,9 +160,9 @@ const STEP_LABEL: Record<Step["kind"], string> = {
   remove: "Remove text",
   suffix: "Remove at the end",
   replace: "Replace text",
-  params: "Remove URL parameters",
-  locale: "Remove the language folder",
-  fragment: "Ignore fragment",
+  params: "Ignore tracking tags",
+  locale: "Ignore the language folder",
+  fragment: "Ignore the # part",
   lowercase: "Ignore upper and lower case",
   variants: "Match every size and variant",
 };
@@ -175,9 +175,9 @@ const STEP_HINT: Record<Step["kind"], string> = {
   replace: "neverfull_mm → neverfull-mm",
   params: "Drops ?utm_source=… and similar. Keep the ones that carry the product.",
   locale: "/fra-fr/products/… → /products/…",
-  fragment: "Ignores text after the pound sign (#) in the URL",
-  lowercase: "ABC-12 matches abc-12",
-  variants: "M40995 matches M40995-38, M40995-40…",
+  fragment: "Ignores text after # in the URL",
+  lowercase: "ABC-12 and abc-12 count as the same",
+  variants: "M40995 links M40995-38, M40995-40…",
 };
 
 /** The step that does what a suggested fix does. */
@@ -213,15 +213,15 @@ function stepText(s: Step) {
     case "remove":
       return s.text ? (s.regex ? `remove text matching /${s.text}/` : `remove ${show(s.text)}`) : "remove text";
     case "fragment":
-      return "ignore fragment";
+      return "ignore the # part";
     case "suffix":
       return `remove ${show(s.suffix)} at the end`;
     case "replace":
       return `replace ${show(s.from)} with ${show(s.to)}`;
     case "params":
-      return s.keep.trim() ? `remove URL parameters, keep ${s.keep.trim()}` : "remove URL parameters";
+      return s.keep.trim() ? `ignore tracking tags, keep ${s.keep.trim()}` : "ignore tracking tags";
     case "locale":
-      return "remove the language folder";
+      return "ignore the language folder";
     case "lowercase":
       return "ignore upper and lower case";
     default:
@@ -356,6 +356,8 @@ type Embedded = {
   onBack: () => void;
   onLinked: () => void;
   onLive: () => void;
+  /** Open the product page preview from the start (Settings does; Get started doesn't). */
+  previewOpen?: boolean;
 };
 
 export default function LinkEventsV4({ embedded }: { embedded?: Embedded }) {
@@ -367,6 +369,7 @@ export default function LinkEventsV4({ embedded }: { embedded?: Embedded }) {
         onRestart={embedded.onBack}
         onLinked={embedded.onLinked}
         onLive={embedded.onLive}
+        initialPreviewOpen={embedded.previewOpen}
         embedded
       />
     );
@@ -420,6 +423,7 @@ function Experience({
   onLinked,
   onLive,
   embedded,
+  initialPreviewOpen = false,
 }: {
   scenario: ScenarioId;
   entry: Phase;
@@ -427,6 +431,7 @@ function Experience({
   onLinked?: () => void;
   onLive?: () => void;
   embedded?: boolean;
+  initialPreviewOpen?: boolean;
 }) {
   const analytics = scenario !== "noAnalytics";
   const baseEvents = useMemo(() => eventsFor(scenario === "detecting" ? "typical" : scenario), [scenario]);
@@ -468,7 +473,7 @@ function Experience({
   );
   const [product, setProduct] = useState(0);
   /** The product page preview is closed until the user asks to see it. */
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(initialPreviewOpen);
   /** Every time the page opens: a card-sized loader while we read the events and compare them to the catalog. */
   const [loading, setLoading] = useState(analytics);
 
@@ -546,16 +551,16 @@ function Experience({
           </p>
         ) : events.some((e) => statuses[e.id].state === "unset" && !e.suggested) ? (
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              For each signal, pick the value from {SOURCE.name} that equals a field in your Wingify catalog, like{" "}
-              <span className="font-medium text-foreground">Page URL = Product link</span>.
+              For each signal, pick the property from {SOURCE.name} that equals a field in your Wingify catalog, like{" "}
+              <span className="font-medium text-foreground">Page URL = Product URL</span>.
             </p>
           ) : (
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            This month shoppers viewed products{" "}
+            In the last 30 days, shoppers viewed products{" "}
             <span className="font-medium text-foreground">{fmt(events[0].volume)}</span> times, added to cart{" "}
             <span className="font-medium text-foreground">{fmt(events[1].volume)}</span> times and bought{" "}
             <span className="font-medium text-foreground">{fmt(events[2].volume)}</span> times.{" "}
-            We link each one to the right product in your Wingify catalog.{" "}
+            Link each one to the right product in your Wingify catalog.{" "}
             {!loading && (events.every((e) => statuses[e.id].state === "good") ? "All of them are linked." : "Most are linked. A few need your help.")}
           </p>
         )}
@@ -564,7 +569,7 @@ function Experience({
         <span className="flex shrink-0 items-center gap-2">
           <Button variant="outline" size="sm" asChild>
             <a href="#documentation" target="_blank" rel="noreferrer">
-              <BookOpen aria-hidden /> Documentation
+              Documentation <ExternalLink aria-hidden />
             </a>
           </Button>
         </span>
@@ -637,7 +642,7 @@ function Experience({
                     size="sm"
                     onClick={autoDetect}
                     disabled={phase === "linking"}
-                    title="Checks your latest events and picks the best matching rule for each one"
+                    title="Checks your latest events again and picks the best pair for each one"
                   >
                     <RefreshCw className={cn(phase === "linking" && "animate-spin")} aria-hidden />
                     {phase === "linking" ? "Detecting…" : "Re-run the detection"}
@@ -697,7 +702,7 @@ function Experience({
               {!analytics ? (
                 <>
                   <p className="text-sm text-muted-foreground">
-                    Connect your analytics first. We need shopper events before we can draw the wires.
+                    Connect your analytics first to link shopper events to your products.
                   </p>
                   <Button>
                     <Plug aria-hidden /> Connect analytics
@@ -710,13 +715,13 @@ function Experience({
                     changes on louisvuitton.com.
                   </p>
                   <Button size="lg" onClick={() => setPhase("linking")}>
-                    <Sparkles aria-hidden /> Connect the dots
+                    Connect the dots
                   </Button>
                 </>
               ) : phase === "linking" ? (
                 <p className="flex items-center gap-2 text-sm text-muted-foreground">
                   <RefreshCw className="size-4 animate-spin" aria-hidden />
-                  Matching {events[Math.min(revealed, events.length - 1)].label.toLowerCase()} to your products…
+                  Linking {events[Math.min(revealed, events.length - 1)].label.toLowerCase()} to your products…
                 </p>
               ) : phase === "review" ? (
                 <>
@@ -728,7 +733,7 @@ function Experience({
                     {/* The outcome preview lives next to Next: see what changes before moving on. */}
                     {!previewOpen && (
                       <Button variant="ghost" onClick={() => setPreviewOpen(true)}>
-                        <Eye aria-hidden /> See how product pages change
+                        <Eye aria-hidden /> See how your product page changes
                       </Button>
                     )}
                     <Button
@@ -878,8 +883,8 @@ const lowerWords = (v: string) => v.replace(/\b([A-Z])(?=[a-z])/g, (c) => c.toLo
 
 /** Hover note for a highlighted part: why the event value differs from the catalog. */
 function whyDifferent(part: string): string {
-  if (/^\/[a-z]{3}-[a-z]{2}$/.test(part)) return "Language folder: the shopper was on a country site. Your catalog has one link per product.";
-  if (part.startsWith("?") || part.startsWith("&")) return "Tracking tag: added by a campaign link (email, ads). Not part of the product link.";
+  if (/^\/[a-z]{3}-[a-z]{2}$/.test(part)) return "Language folder: the shopper was on a country site. Your catalog has one URL per product.";
+  if (part.startsWith("?") || part.startsWith("&")) return "Tracking tag: added by a campaign (email, ads). Not part of the product URL.";
   if (part.startsWith("-")) return "Extra ending added by the store, like a size or 'new' flag. Not in the catalog ID.";
   return "Not in your catalog";
 }
@@ -899,7 +904,7 @@ function Example({
   value,
   against,
   note,
-  prefix = "e.g.",
+  prefix = "like",
   fixes = [],
 }: {
   value: string;
@@ -1229,11 +1234,11 @@ function CustomPropertyDialog({
                   <div className="grid grid-cols-2 gap-3">
                     <label className="space-y-1.5">
                       <span className="text-xs text-muted-foreground">Text after</span>
-                      <Input className="h-9 font-mono text-xs" value={after} onChange={(e) => setAfter(e.target.value)} placeholder="e.g. /products/" />
+                      <Input className="h-9 font-mono text-xs" value={after} onChange={(e) => setAfter(e.target.value)} placeholder="like /products/" />
                     </label>
                     <label className="space-y-1.5">
                       <span className="text-xs text-muted-foreground">Text before</span>
-                      <Input className="h-9 font-mono text-xs" value={before} onChange={(e) => setBefore(e.target.value)} placeholder="e.g. ?" />
+                      <Input className="h-9 font-mono text-xs" value={before} onChange={(e) => setBefore(e.target.value)} placeholder="like ?" />
                     </label>
                   </div>
                   <p className="text-xs text-muted-foreground">Keeps only what sits between these two.</p>
@@ -1258,7 +1263,7 @@ function CustomPropertyDialog({
                   {(
                     [
                       ["spaces", "Remove spaces"],
-                      ["caseless", "Ignore upper/lower case"],
+                      ["caseless", "Ignore upper and lower case"],
                     ] as const
                   ).map(([k, label]) => (
                     <label key={k} className="flex items-center justify-between gap-3 text-sm text-foreground">
@@ -1317,7 +1322,7 @@ function CustomPropertyDialog({
                   </dd>
                 </div>
                 <div className="px-4 py-3">
-                  <dt className="text-xs text-muted-foreground">Matched product</dt>
+                  <dt className="text-xs text-muted-foreground">Linked product</dt>
                   <dd className="mt-1.5">
                     {match ? (
                       <span className="flex items-center gap-2.5">
@@ -1340,13 +1345,13 @@ function CustomPropertyDialog({
                 {hits > 0 ? (
                   <p className="flex items-center gap-2 rounded-lg bg-success-bg px-3 py-2.5 text-sm text-success-fg">
                     <CheckCircle2 className="size-4 shrink-0" aria-hidden />
-                    Matches a product in {hits} of {RECENT_COUNT} recent {SIGNAL[event.id].unit}
+                    Finds a product in {hits} of {RECENT_COUNT} recent {SIGNAL[event.id].unit}
                   </p>
                 ) : (
                   <p className="flex items-start gap-2 rounded-lg bg-warning-bg px-3 py-2.5 text-sm text-warning-fg">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
                     <span>
-                      No products matched in {RECENT_COUNT} recent {SIGNAL[event.id].unit}.{" "}
+                      No product found in {RECENT_COUNT} recent {SIGNAL[event.id].unit}.{" "}
                       {part ? "Check the text before and after the value." : "Try Part of the value to keep only the product part."}
                     </span>
                   </p>
@@ -1448,7 +1453,7 @@ function PropertyPicker({
       </PopoverTrigger>
       <PopoverContent className="w-[600px] p-0" align="start">
         <Command value={active} onValueChange={setActive}>
-          <CommandInput placeholder="Search a property…" autoFocus />
+          <CommandInput placeholder="Search properties…" autoFocus />
           <div className="flex gap-1 border-b border-border px-3 py-2">
             {(["All", ...groups] as const).map((g) => (
               <Button
@@ -1513,13 +1518,13 @@ function CustomFieldDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Custom catalog field</DialogTitle>
-          <DialogDescription>Match on any attribute in your Louis Vuitton catalog, not just the standard ones.</DialogDescription>
+          <DialogDescription>Link on any field in your Wingify catalog, not just the standard ones.</DialogDescription>
         </DialogHeader>
 
         {options.length === 0 ? (
-          <p className="text-sm text-muted-foreground">All catalog attributes are already added.</p>
+          <p className="text-sm text-muted-foreground">All catalog fields are already added.</p>
         ) : (
-          <div role="radiogroup" aria-label="Catalog attribute" className="space-y-2">
+          <div role="radiogroup" aria-label="Catalog field" className="space-y-2">
             {options.map((o) => {
               const r = eventKey ? o.rateFor(eventKey) : 0;
               const on = chosen?.id === o.id;
@@ -1538,7 +1543,7 @@ function CustomFieldDialog({
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-foreground">{o.label}</span>
                     <span className="block truncate text-xs text-muted-foreground">
-                      <span className="font-mono">{o.attribute}</span> · e.g. <span className="font-mono">{o.sample}</span>
+                      <span className="font-mono">{o.attribute}</span> · like <span className="font-mono">{o.sample}</span>
                     </span>
                   </span>
                   <span className="shrink-0 text-xs text-muted-foreground">
@@ -1547,7 +1552,7 @@ function CustomFieldDialog({
                         links <span className="font-semibold text-foreground">{r}%</span>
                       </>
                     ) : (
-                      "no match with this value"
+                      "finds no product with this value"
                     )}
                   </span>
                 </button>
@@ -1583,7 +1588,7 @@ const NEED_LABEL: Record<string, string> = {
   dropQuery: "Has tracking tags, like ?utm_source",
   beforeDash: "Has an extra ending, like -NEW",
   lowercase: "Upper and lower case differ",
-  variantSku: "Is a size or variant, not the product",
+  variantSku: "Is one size or variant of a product",
 };
 
 type Gap = { what: string; where: "Analytics" | "Catalog"; example: string; n: number; needs?: string };
@@ -1630,7 +1635,7 @@ const QUALITY: Record<State, { label: string; hint: string; tone: BadgeTone }> =
   noProductInfo: { label: "Needs improvement", hint: "Nothing can be linked until this is fixed", tone: "cherry" },
   notReceived: { label: "Not tracked yet", hint: "We don’t receive these events", tone: "cherry" },
   tooFew: { label: "Too early to tell", hint: "Not enough data yet to judge", tone: "neutral" },
-  estimated: { label: "Estimated for now", hint: "Rebuilt from add-to-carts until the real fix lands", tone: "ocean" },
+  estimated: { label: "Estimated for now", hint: "Rebuilt from add-to-carts until it’s fixed", tone: "ocean" },
   skipped: { label: "Skipped", hint: "Products won’t get this number", tone: "neutral" },
   unset: { label: "Needs improvement", hint: "We couldn’t link these on our own", tone: "cherry" },
 };
@@ -1702,17 +1707,17 @@ function Lane({
         <span className="mt-2 flex items-baseline justify-between gap-3 text-xs text-muted-foreground" aria-live="polite">
           {!status ? (
             <span>
-              {fmt(event.volume)} this month · {active ? "linking to products…" : "not linked to products yet"}
+              {fmt(event.volume)} in the last 30 days · {active ? "linking to products…" : "not linked to products yet"}
             </span>
           ) : status.state === "noProductInfo" ? (
-            <span className="text-danger-fg">Orders don’t say which products were bought</span>
+            <span className="text-danger-fg">Purchases don’t say which products were bought</span>
           ) : status.state === "notReceived" ? (
             <span className="text-danger-fg">We don’t receive {event.label.toLowerCase()} yet</span>
           ) : status.state === "skipped" ? (
             <span>Skipped</span>
           ) : status.state === "unset" ? (
             <span>
-              {fmt(event.volume)} this month · {event.suggested ? "we have a match for you to confirm" : "not linked to products yet"}
+              {fmt(event.volume)} in the last 30 days · {event.suggested ? "we picked a pair for you to check" : "not linked to products yet"}
             </span>
           ) : status.state === "estimated" ? (
             <span>About {ESTIMATE_COVERAGE}% linked, estimated from add-to-carts</span>
@@ -1833,7 +1838,7 @@ function LaneDetail({
           you can skip it for now.
         </p>
         <div className="flex gap-2">
-          <CopyButton text={TECH_MESSAGE} label="Copy message for tech team" />
+          <CopyButton text={TECH_MESSAGE} label="Copy message for your tech team" />
           <Button variant="ghost" size="sm" onClick={() => onSkip(true)}>
             Skip for now
           </Button>
@@ -1862,11 +1867,11 @@ function LaneDetail({
         {builder}
       <div className={cn("grid gap-6 md:grid-cols-2", builder && "border-t border-border pt-8")}>
         <div className="space-y-3 text-sm">
-          <p className="font-medium text-foreground">Still no match? Send products with every order</p>
+          <p className="font-medium text-foreground">Still not linked? Send products with every purchase</p>
           <p className="leading-relaxed text-muted-foreground">
             {fmt(event.volume)} orders came in with a total but no products, like{" "}
             <code className="rounded bg-muted px-1 font-mono text-xs">{event.samples[0]?.value.replace("Order ", "")}</code>. Each
-            order needs the product ID of every item bought.
+            purchase needs the product ID of every item bought.
           </p>
           <FixInstructions />
         </div>
@@ -1915,11 +1920,11 @@ function RulePicker({
     <div>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-foreground">Match each {event.label.toLowerCase().replace(/s$/, "")} to a product</p>
+          <p className="text-sm font-medium text-foreground">Link each {event.label.toLowerCase().replace(/s$/, "")} to a product</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {suggested
-              ? "Check the pair we picked, or choose another. Then click Use this match."
-              : `Pick the value from ${SOURCE.name} that equals a field in your catalog.`}
+              ? "Check the pair we picked, or choose another. Then click Use this pair."
+              : `Pick the property from ${SOURCE.name} that equals a field in your catalog.`}
           </p>
         </div>
       </div>
@@ -1928,7 +1933,7 @@ function RulePicker({
         <RuleColumn label="Analytics">
           <Select value={key} onValueChange={(v) => pick(v, field)}>
             <SelectTrigger className="h-9 bg-background">
-              <SelectValue placeholder="Choose a value">{keyOption?.label}</SelectValue>
+              <SelectValue placeholder="Choose a property">{keyOption?.label}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {event.keys.map((k) => (
@@ -1980,7 +1985,7 @@ function RulePicker({
             )}
           </p>
           <Button size="sm" disabled={!key || !field || preview === 0} onClick={() => key && field && onRule({ key, field, cleanups: [] })}>
-            <Check aria-hidden /> Use this match
+            <Check aria-hidden /> Use this pair
           </Button>
         </div>
       )}
@@ -2046,7 +2051,7 @@ function SentenceBuilder({
   if (url && !extras.params.on) {
     const x = { ...extras, params: { ...extras.params, on: true } };
     const extra = Math.round(((rateWith(rule, x) - status.rate) * event.volume) / 100);
-    if (extra > 0) tips.push({ id: "params", label: "ignore tracking parameters", extra, apply: () => onExtras(x) });
+    if (extra > 0) tips.push({ id: "params", label: "ignore tracking tags", extra, apply: () => onExtras(x) });
   }
   tips.sort((a, b) => b.extra - a.extra);
   const bestIsBetter =
@@ -2068,9 +2073,9 @@ function SentenceBuilder({
       <div>
         <div className="mb-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-        <p className="text-sm font-medium text-foreground">Match each {event.label.toLowerCase().replace(/s$/, "")} to a product</p>
+        <p className="text-sm font-medium text-foreground">Link each {event.label.toLowerCase().replace(/s$/, "")} to a product</p>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          Pick the value from {SOURCE.name} that equals a field in your catalog. Now:{" "}
+          Pick the property from {SOURCE.name} that equals a field in your catalog. Now:{" "}
           <span className="font-medium text-foreground">{key ? lowerWords(key.label) : "value"}</span> ={" "}
           <span className="font-medium text-foreground">
             {lowerWords(allFields.find((f) => f.id === eff.field)?.label ?? "product")}
@@ -2119,10 +2124,10 @@ function SentenceBuilder({
             <div className="flex min-h-9 flex-wrap items-center gap-1.5">
               {url && extras.params.on && (
                 <Chip
-                  label="URL parameters"
+                  label="Tracking tags"
                   onRemove={() => onExtras({ ...extras, params: { ...extras.params, on: false } })}
                 >
-                  {extras.params.mode === "tracking" ? "Ignore tracking parameters" : "Ignore URL parameters"}
+                  {extras.params.mode === "tracking" ? "Ignore tracking tags" : "Ignore all tracking tags"}
                 </Chip>
               )}
               {rule.cleanups
@@ -2144,7 +2149,7 @@ function SentenceBuilder({
                   onRemove={() => onExtras({ ...extras, steps: extras.steps.filter((x) => x.id !== st.id) })}
                   onClick={() => setCustomOpen(true)}
                 >
-                  <Wand2 className="size-3 text-muted-foreground" aria-hidden />
+                  <SlidersHorizontal className="size-3 text-muted-foreground" aria-hidden />
                   <span className="first-letter:uppercase">{stepText(st)}</span>
                 </Chip>
               ))}
@@ -2157,10 +2162,10 @@ function SentenceBuilder({
                 <DropdownMenuContent align="start" className="w-80">
                   <DropdownMenuItem onSelect={() => setCustomOpen(true)} className="flex-col items-start gap-0.5">
                     <span className="flex items-center gap-1.5 text-sm font-medium">
-                      <Wand2 className="size-3.5" aria-hidden /> Build your own rule
+                      <Plus className="size-3.5" aria-hidden /> Build your own rule
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      Ignore query string, fragment or case, or any part that matches a pattern (* or regex)
+                      Ignore tracking tags, the # part, upper and lower case, or any text you choose
                     </span>
                   </DropdownMenuItem>
                   {addable.length > 0 && (
@@ -2215,7 +2220,7 @@ function SentenceBuilder({
             </Select>
             <div className="text-[11px] leading-snug text-muted-foreground">
               {eff.field !== rule.field ? (
-                "or any of its variant SKUs"
+                "or any of its sizes and variants"
               ) : (
                 key && <Example prefix="" value={shortUrl(catalogSide)} />
               )}
@@ -2308,7 +2313,7 @@ function SentenceBuilder({
                 if (best.rule.cleanups.includes("dropQuery")) onExtras({ ...extras, params: { ...extras.params, on: true } });
               }}
             >
-              <Sparkles aria-hidden /> Use our best match · {best.rate}%
+              Use our best pick · {best.rate}%
             </Button>
           )}
         </div>
@@ -2409,9 +2414,9 @@ function SampleCheck({
   const why = (s: (typeof rows)[number]["s"]) =>
     s.reason ??
     (s.needs === "dropQuery"
-      ? "Links once tracking parameters are ignored"
+      ? "Links once tracking tags are ignored"
       : s.needs === "variantSku"
-        ? "It’s one size of a product: match variants"
+        ? "Links with “match every size and variant”"
         : s.needs && s.needs in CLEANUPS
           ? `Links with “${CLEANUPS[s.needs as CleanupId].label.toLowerCase()}”`
           : "No product has this value");
@@ -2728,7 +2733,7 @@ function AllMappingsDialog({
             <SheetHeader className="space-y-1 border-b border-border px-6 py-5 text-left">
               <SheetTitle>All {event.label.toLowerCase()} links</SheetTitle>
               <SheetDescription>
-                {fmt(mappings.length)} values from {SOURCE.name} this month, and the product each one went to.
+                {fmt(mappings.length)} values from {SOURCE.name} in the last 30 days, and the product each one was linked to.
               </SheetDescription>
             </SheetHeader>
 
@@ -2809,7 +2814,7 @@ function AllMappingsDialog({
                 {shown.map((m) => (
                   <MappingRow key={m.value} m={m} unit={sig.unit} fixed={fixes[m.value]} onFix={(f) => onFix(m.value, f)} onUndo={() => onFix(m.value)} />
                 ))}
-                {shown.length === 0 && <li className="px-3 py-2.5 text-sm text-muted-foreground">Nothing matches</li>}
+                {shown.length === 0 && <li className="px-3 py-2.5 text-sm text-muted-foreground">Nothing found</li>}
               </ul>
             </div>
           </>
@@ -2999,9 +3004,9 @@ function CheckLinks({
         className="flex w-full items-center gap-3 px-4 py-3 text-left"
       >
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium text-foreground">Check the links are right</span>
+          <span className="block text-sm font-medium text-foreground">Check that the links are right</span>
           <span className="block text-xs text-muted-foreground">
-            See which product each {sig.unit.replace(/s$/, "")} went to
+            See which product each {sig.unit.replace(/s$/, "")} was linked to
           </span>
         </span>
         <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
@@ -3011,7 +3016,7 @@ function CheckLinks({
         <div className="space-y-4 border-t border-border px-4 py-4">
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground">
-                Recent {sig.unit} on louisvuitton.com. Check that each address belongs to the product next to it.
+                Recent {sig.unit} on louisvuitton.com. Check that each URL belongs to the product next to it.
               </p>
               <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
                 {linked.map(({ s }) => (
@@ -3071,7 +3076,7 @@ function ParamsCard({
     <div className="rounded-xl border border-border bg-background p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-sm font-medium text-foreground">URL parameters</p>
+          <p className="text-sm font-medium text-foreground">Tracking tags</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             Some parameters only track campaigns. Others can carry the product, so we never remove them all blindly.
           </p>
@@ -3132,7 +3137,7 @@ function ParamsCard({
             }
           }}
           onBlur={add}
-          placeholder={params.mode === "tracking" ? "Add a parameter, e.g. ref" : "Keep a parameter, e.g. sku"}
+          placeholder={params.mode === "tracking" ? "Add a tag, like ref" : "Keep a tag, like sku"}
           className="h-7 w-48 font-mono text-xs"
         />
         {params.mode === "tracking" &&
@@ -3175,12 +3180,12 @@ function ParamsCard({
 const CONFIG_KINDS = ["params", "fragment", "locale", "lowercase"] as const;
 type ConfigKind = (typeof CONFIG_KINDS)[number];
 const CONFIG_COPY: Record<ConfigKind, { label: string; sub: (url: boolean) => string; urlOnly: boolean }> = {
-  params: { label: "Ignore query string", sub: () => "Ignores text after the question mark (?) in the URL", urlOnly: true },
-  fragment: { label: "Ignore fragment", sub: () => "Ignores text after the pound sign (#) in the URL", urlOnly: true },
-  locale: { label: "Ignore language folder", sub: () => "Ignores folders like /fra-fr/ in the URL", urlOnly: true },
+  params: { label: "Ignore tracking tags", sub: () => "Ignores the ? part of the URL, like ?utm_source=mail", urlOnly: true },
+  fragment: { label: "Ignore the # part", sub: () => "Ignores text after # in the URL", urlOnly: true },
+  locale: { label: "Ignore the language folder", sub: () => "Ignores folders like /fra-fr/ in the URL", urlOnly: true },
   lowercase: {
-    label: "Case insensitive",
-    sub: (url) => `Disregards the capitalization of characters in the ${url ? "URL" : "value"}`,
+    label: "Ignore upper and lower case",
+    sub: (url) => `Treats ABC and abc as the same in the ${url ? "URL" : "value"}`,
     urlOnly: false,
   },
 };
@@ -3238,7 +3243,7 @@ function CustomRuleDialog({
   const examples =
     event.id === "view"
       ? ["Ignore tracking tags and the language folder", "Replace “_” with “-”"]
-      : ["Keep the part before “-”", "Remove the suffix _PART", "Match every size of a product"];
+      : ["Keep the part before “-”", "Remove the extra ending _PART", "Match every size and variant"];
 
   const ask = (text: string) => {
     setPrompt(text);
@@ -3316,7 +3321,7 @@ function CustomRuleDialog({
                           aria-label="Parameters to keep"
                           value={st.keep}
                           onChange={(e) => update(st.id, { keep: e.target.value })}
-                          placeholder="Optional, e.g. variant, color"
+                          placeholder="Optional, like variant, color"
                           className="h-8 font-mono text-xs"
                         />
                       </div>
@@ -3329,10 +3334,10 @@ function CustomRuleDialog({
 
           {/* Patterns */}
           <div>
-            <p className="mb-1 text-xs font-medium text-muted-foreground">Ignore text that matches a pattern</p>
+            <p className="mb-1 text-xs font-medium text-muted-foreground">Ignore text you choose</p>
             <p className="mb-2 text-xs text-muted-foreground">
               Use * for any text, like <span className="font-mono">/*-*/</span> or <span className="font-mono">-*</span>. Need
-              more control? Choose “Matches regex”.
+              more control? Choose “Regex”.
             </p>
             <ul className="space-y-2">
               {patterns.map((p) => {
@@ -3341,12 +3346,12 @@ function CustomRuleDialog({
                   <li key={p.id}>
                     <div className="flex items-center gap-2">
                       <Select value={p.regex ? "regex" : "pattern"} onValueChange={(v) => update(p.id, { regex: v === "regex" })}>
-                        <SelectTrigger className="h-8 w-40 text-sm" aria-label="Match type">
+                        <SelectTrigger className="h-8 w-40 text-sm" aria-label="Text type">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="pattern">Matches pattern</SelectItem>
-                          <SelectItem value="regex">Matches regex</SelectItem>
+                          <SelectItem value="pattern">Pattern</SelectItem>
+                          <SelectItem value="regex">Regex</SelectItem>
                         </SelectContent>
                       </Select>
                       <Input
@@ -3354,7 +3359,7 @@ function CustomRuleDialog({
                         aria-invalid={invalid}
                         value={p.text}
                         onChange={(e) => update(p.id, { text: e.target.value })}
-                        placeholder={p.regex ? "^/[a-z]{3}-[a-z]{2}" : "e.g. -NEW or /*-*/"}
+                        placeholder={p.regex ? "^/[a-z]{3}-[a-z]{2}" : "like -NEW or /*-*/"}
                         className={cn("h-8 flex-1 font-mono text-sm", invalid && "border-danger-fg")}
                       />
                       <Button
@@ -3367,7 +3372,7 @@ function CustomRuleDialog({
                         <X />
                       </Button>
                     </div>
-                    {invalid && <p className="mt-1 text-xs text-danger-fg">Invalid regex</p>}
+                    {invalid && <p className="mt-1 text-xs text-danger-fg">This regex doesn’t work. Check it and try again.</p>}
                   </li>
                 );
               })}
@@ -3479,11 +3484,11 @@ function CustomRuleDialog({
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 rows={2}
-                placeholder="e.g. ignore tracking tags, or keep the part before “-”"
+                placeholder="Like: ignore tracking tags, or keep the part before “-”"
                 className="min-h-0 resize-none bg-background text-sm"
               />
               <Button className="self-end" onClick={() => ask(prompt)} disabled={!prompt.trim() || thinking}>
-                {thinking ? <RefreshCw className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />}
+                {thinking && <RefreshCw className="animate-spin" aria-hidden />}
                 Create
               </Button>
             </div>
@@ -3518,17 +3523,17 @@ function CustomRuleDialog({
                 className="h-9 flex-1 font-mono text-xs"
               />
               <Button variant="outline" onClick={validate} disabled={!testValue.trim()}>
-                Validate
+                Test
               </Button>
             </div>
             {tested && (
               <div className="mt-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs">
                 <p className={cn("flex items-center gap-1.5 font-medium", tested.match ? "text-success-fg" : "text-warning-fg")}>
                   {tested.match ? <CheckCircle2 className="size-3.5" aria-hidden /> : <CircleHelp className="size-3.5" aria-hidden />}
-                  {tested.match ? `Successfully matched: ${tested.match}` : "No match found"}
+                  {tested.match ? `Links to: ${tested.match}` : "No product found"}
                 </p>
                 <p className="mt-1 text-muted-foreground">
-                  This is how it will be matched → <span className="break-all font-mono text-foreground">{tested.after || "(empty)"}</span>
+                  Value used → <span className="break-all font-mono text-foreground">{tested.after || "(empty)"}</span>
                 </p>
               </div>
             )}
@@ -3752,8 +3757,8 @@ function MatchForm({
     <section className="flex flex-1 flex-col rounded-2xl border border-border bg-background [container-type:inline-size]">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-6 py-5">
         <div>
-          <h2 className="text-lg font-semibold text-foreground">Match each signal to your catalog</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Pick the two values that are the same for this product.</p>
+          <h2 className="text-lg font-semibold text-foreground">Link each signal to your catalog</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Pick the property and the field that are the same for this product.</p>
         </div>
       </div>
 
@@ -3832,7 +3837,7 @@ function MatchRow({
         <div>
           <p className="text-[15px] font-semibold text-foreground">{event.label}</p>
           <p className="text-xs text-muted-foreground">
-            {fmt(event.volume)} this month · {SHOPPER_DID[event.id].toLowerCase()}
+            {fmt(event.volume)} in the last 30 days · {SHOPPER_DID[event.id].toLowerCase()}
           </p>
         </div>
       </div>
@@ -3843,7 +3848,7 @@ function MatchRow({
             <RuleColumn label={`From ${SOURCE.name}`}>
               <Select value={key} onValueChange={(v) => (v === CUSTOM ? setPropOpen(true) : pick(v, field))}>
                 <SelectTrigger className="h-10" aria-label={`${event.label}: value from the event`}>
-                  <SelectValue placeholder="Choose a value">{keyOption?.label}</SelectValue>
+                  <SelectValue placeholder="Choose a property">{keyOption?.label}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {event.keys.map((k) => (
@@ -3987,7 +3992,7 @@ type Check =
 function checkProduct(p: PreviewProduct, visible: Record<EventId, Status | undefined>): Record<Signal, Check> {
   const one = (raw: number, s: Status | undefined, miss?: { sample: string; reason: string }): Check => {
     if (!s) return { kind: "pending" };
-    if (s.state === "noProductInfo") return { kind: "missing", reason: "Orders don’t say which products were bought" };
+    if (s.state === "noProductInfo") return { kind: "missing", reason: "Purchases don’t say which products were bought" };
     if (s.state === "notReceived") return { kind: "missing", reason: "Not tracked yet" };
     if (miss) return { kind: "missing", reason: miss.reason, sample: miss.sample };
     const m = metric(raw, s);
@@ -4056,7 +4061,7 @@ function StorefrontPreview({
           <Command>
             <CommandInput placeholder="Search by name, ID or link" />
             <CommandList>
-              <CommandEmpty>No product matches. Try a name, ID or link.</CommandEmpty>
+              <CommandEmpty>No product found. Try a name, ID or URL.</CommandEmpty>
               {PREVIEW_PRODUCTS.map((x, i) => (
                 <CommandItem
                   key={x.id}
@@ -4158,7 +4163,7 @@ function StorefrontPreview({
                       <strong className="font-semibold tabular-nums">
                         {sold ? `${sold.estimated ? "~" : ""}${fmt(sold.value)}` : "—"}
                       </strong>{" "}
-                      sold this month{sold?.estimated && <span className="text-muted-foreground"> · estimated</span>}
+                      sold in the last 30 days{sold?.estimated && <span className="text-muted-foreground"> · estimated</span>}
                     </span>
                   </Enriched>
                 </div>
