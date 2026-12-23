@@ -75,6 +75,8 @@ export interface EventSetup {
   keys: KeyOption[];
   /** Rule picked by detection. Undefined when detection wasn't sure enough to pick one. */
   detected?: Rule;
+  /** When detection isn't sure: the pair we'd try first. The user confirms or changes it. */
+  suggested?: Rule;
   samples: Sample[];
 }
 
@@ -84,6 +86,7 @@ export type ScenarioId =
   | "variants"
   | "purchasesFixed"
   | "notConfident"
+  | "mixedConfidence"
   | "newStore"
   | "detecting"
   | "noAnalytics";
@@ -94,6 +97,7 @@ export const SCENARIOS: { id: ScenarioId; label: string; note: string }[] = [
   { id: "variants", label: "Carts use variant codes", note: "Add-to-carts send size codes" },
   { id: "purchasesFixed", label: "Purchases fixed by devs", note: "Orders now send the products bought" },
   { id: "notConfident", label: "Auto-link not sure", note: "We couldn’t link on our own; you pick the fields" },
+  { id: "mixedConfidence", label: "Mixed confidence", note: "Purchases sure, add-to-carts less sure, views need your OK" },
   { id: "newStore", label: "New store", note: "Little data, add-to-cart not tracked" },
   { id: "detecting", label: "First detection running", note: "Right after analytics is connected" },
   { id: "noAnalytics", label: "Analytics not connected", note: "Step can’t start yet" },
@@ -183,7 +187,9 @@ export function eventsFor(scenario: ScenarioId): EventSetup[] {
   /** After the dev fix: each order carries its products in items[]. */
   /** Detection wasn't confident enough to link anything: the user picks every match. */
   const unsure = scenario === "notConfident";
-  const fixed = scenario === "purchasesFixed" || unsure;
+  /** Sure on purchases (90%+), less sure on add-to-carts (70–90%), nothing found for views: a suggestion to confirm. */
+  const mixed = scenario === "mixedConfidence";
+  const fixed = scenario === "purchasesFixed" || unsure || mixed;
 
   const view: EventSetup = {
     id: "view",
@@ -194,7 +200,8 @@ export function eventsFor(scenario: ScenarioId): EventSetup[] {
     keys: healthy
       ? viewKeys.map((k) => (k.id === "page_url" ? { ...k, rates: { ...k.rates, link: 99 } } : k))
       : viewKeys,
-    detected: unsure ? undefined : { key: "page_url", field: "link", cleanups: [] },
+    detected: unsure || mixed ? undefined : { key: "page_url", field: "link", cleanups: [] },
+    suggested: mixed ? { key: "page_url", field: "link", cleanups: [] } : undefined,
     samples: viewSamples,
   };
 

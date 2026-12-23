@@ -168,13 +168,12 @@ function buildGroups(analyticsConnected: boolean, enrichDone: boolean): SetupGro
   return [
     {
       title: "Choose your setup",
-      progress: "1 of 5",
       steps: [
-        { label: "Your website" },
-        { label: "Languages and currencies" },
-        { label: "Your data" },
-        { label: "Your industry" },
-        { label: "Modules to try" },
+        { label: "Your website", done: true },
+        { label: "Languages and currencies", done: true },
+        { label: "Your data", done: true },
+        { label: "Your industry", done: true },
+        { label: "Modules to try", done: true },
       ],
     },
     {
@@ -300,10 +299,14 @@ function FixListFlow({ mode }: { mode: "v2" | "v3" | "v4" }) {
             embedded={{
               scenario,
               entry:
-                phase === "intro" || phase === "detecting" ? "linking" : phase === "done" ? "live" : "review",
+                // No separate "live" summary: the rows already show it. Coming back opens the rows.
+                phase === "intro" || phase === "detecting" ? "linking" : "review",
               onBack: later,
               onLinked: () => setPhase("results"),
-              onLive: () => setPhase("done"),
+              onLive: () => {
+                setPhase("done");
+                setSelected(NEXT_STEP);
+              },
             }}
           />
         ) : selected === ENRICH_STEP ? (
