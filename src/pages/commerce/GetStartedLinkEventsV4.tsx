@@ -1922,7 +1922,6 @@ function RulePicker({
               : `Pick the value from ${SOURCE.name} that equals a field in your catalog.`}
           </p>
         </div>
-        <ExampleProduct />
       </div>
       <div className="overflow-hidden rounded-xl bg-muted/50">
       <div className="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-start gap-x-3 p-4">
@@ -2079,7 +2078,6 @@ function SentenceBuilder({
           .
         </p>
         </div>
-        <ExampleProduct />
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-start gap-x-3 gap-y-5 rounded-xl bg-muted/50 p-4">
           <RuleColumn label="Analytics" auto={autoKey}>
@@ -3757,7 +3755,6 @@ function MatchForm({
           <h2 className="text-lg font-semibold text-foreground">Match each signal to your catalog</h2>
           <p className="mt-1 text-sm text-muted-foreground">Pick the two values that are the same for this product.</p>
         </div>
-        <ExampleProduct />
       </div>
 
       <ul className="divide-y divide-border">
@@ -3793,18 +3790,6 @@ function MatchForm({
         </Button>
       </div>
     </section>
-  );
-}
-
-/** The one real product the examples come from. */
-function ExampleProduct() {
-  return (
-    <div className="flex items-center gap-2 rounded-full border border-border bg-background py-1 pl-1 pr-3">
-      <img src={EXAMPLE.product.image} alt="" className="size-6 rounded-full bg-muted object-contain" />
-      <p className="truncate text-xs text-muted-foreground">
-        Example from your Wingify catalog: <span className="font-medium text-foreground">{EXAMPLE.product.name}</span> · {EXAMPLE.price}
-      </p>
-    </div>
   );
 }
 
