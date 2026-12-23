@@ -468,6 +468,8 @@ function Experience({
   const [product, setProduct] = useState(0);
   /** The product page preview is closed until the user asks to see it. */
   const [previewOpen, setPreviewOpen] = useState(false);
+  /** Every time the page opens: a card-sized loader while we read the events and compare them to the catalog. */
+  const [loading, setLoading] = useState(analytics);
 
   const statuses = Object.fromEntries(
     events.map((e) => {
@@ -478,7 +480,7 @@ function Experience({
 
   /* Linking animation: one wire at a time. Rows stay closed; the user opens the one they want. */
   useEffect(() => {
-    if (phase !== "linking") return;
+    if (phase !== "linking" || loading) return;
     if (revealed >= events.length) {
       const t = setTimeout(() => {
         setPhase("review");
@@ -488,7 +490,7 @@ function Experience({
     }
     const t = setTimeout(() => setRevealed((n) => n + 1), revealed === 0 ? 500 : 1100);
     return () => clearTimeout(t);
-  }, [phase, revealed, events]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, revealed, events, loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Global auto-detect: drop manual changes, pick the best rule for every event, and replay the linking. */
   const autoDetect = () => {
@@ -506,6 +508,8 @@ function Experience({
     setOpenIds([]);
     setRevealed(0);
     setPhase("linking");
+    // Same loader as when the page opens; it skips straight to the results when done.
+    setLoading(true);
   };
 
   const shown = (i: number) => phase === "review" || phase === "live" || i < revealed;
@@ -550,7 +554,7 @@ function Experience({
             <span className="font-medium text-foreground">{fmt(events[1].volume)}</span> times and bought{" "}
             <span className="font-medium text-foreground">{fmt(events[2].volume)}</span> times.{" "}
             We link each one to the right product in your Wingify catalog.{" "}
-            {events.every((e) => statuses[e.id].state === "good") ? "All of them are linked." : "Most are linked. A few need your help."}
+            {!loading && (events.every((e) => statuses[e.id].state === "good") ? "All of them are linked." : "Most are linked. A few need your help.")}
           </p>
         )}
         </div>
@@ -591,6 +595,15 @@ function Experience({
                 setOpenIds([]);
                 setPhase("live");
                 onLive?.();
+              }}
+            />
+          ) : loading ? (
+            <LoadingCard
+              events={events}
+              onDone={() => {
+                setLoading(false);
+                // The loader already did the matching: skip straight to the results.
+                if (phase === "linking") setRevealed(events.length);
               }}
             />
           ) : (
@@ -758,6 +771,74 @@ function Experience({
         )}
       </div>
     </div>
+  );
+}
+
+/* ---------------- Loader: same size as the card, says what's happening and how long ---------------- */
+
+const LOAD_STEP_MS = 1000;
+
+function LoadingCard({ events, onDone }: { events: EventSetup[]; onDone: () => void }) {
+  const steps = [
+    ...events.map((e) => `Reading ${fmt(e.volume)} ${SIGNAL[e.id].unit} from ${SOURCE.name}`),
+    `Comparing them with ${CATALOG_SIZE} products in your Wingify catalog`,
+  ];
+  const total = steps.length * LOAD_STEP_MS;
+  const [elapsed, setElapsed] = useState(0);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    const started = Date.now();
+    const t = setInterval(() => {
+      const ms = Date.now() - started;
+      setElapsed(ms);
+      if (ms >= total) {
+        clearInterval(t);
+        done.current();
+      }
+    }, 100);
+    return () => clearInterval(t);
+  }, [total]);
+  const current = Math.min(steps.length - 1, Math.floor(elapsed / LOAD_STEP_MS));
+  const left = Math.max(1, Math.ceil((total - elapsed) / 1000));
+  const pct = Math.min(100, Math.round((elapsed / total) * 100));
+
+  return (
+    <section
+      className="flex min-h-[420px] flex-1 flex-col justify-center rounded-2xl border border-border bg-background px-8 py-10"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="mx-auto w-full max-w-md">
+        <RefreshCw className="size-6 animate-spin text-muted-foreground" aria-hidden />
+        <h2 className="mt-4 text-lg font-semibold text-foreground">Linking your shopper events to your products</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {elapsed >= total ? "Almost done…" : `About ${left} second${left === 1 ? "" : "s"} left`}
+        </p>
+
+        <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-muted">
+          <div className="h-full rounded-full bg-foreground transition-[width] duration-100 ease-linear" style={{ width: `${pct}%` }} />
+        </div>
+
+        <ul className="mt-6 space-y-3">
+          {steps.map((label, i) => {
+            const state = i < current || elapsed >= total ? "done" : i === current ? "now" : "next";
+            return (
+              <li key={label} className={cn("flex items-center gap-3 text-sm", state === "next" ? "text-muted-foreground" : "text-foreground")}>
+                {state === "done" ? (
+                  <CheckCircle2 className="size-4 shrink-0 text-success-fg" aria-hidden />
+                ) : state === "now" ? (
+                  <RefreshCw className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+                ) : (
+                  <span className="size-4 shrink-0 rounded-full border border-border" aria-hidden />
+                )}
+                {label}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
   );
 }
 
@@ -1329,7 +1410,8 @@ function PropertyPicker({
   const focus = props.find((p) => p.path.toLowerCase() === active.toLowerCase()) ?? shown[0];
 
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    /* modal: inside a dialog, the list needs its own scroll lock or the wheel is blocked. */
+    <Popover modal open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <button
           type="button"
