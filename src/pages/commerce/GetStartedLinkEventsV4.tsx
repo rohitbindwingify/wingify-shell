@@ -1668,10 +1668,10 @@ const QUALITY: Record<State, { label: string; hint: string; tone: BadgeTone }> =
   unset: { label: "Needs improvement", hint: "We couldn’t link these on our own", tone: "cherry" },
 };
 
-/** The card's button answers its tag, in the same colour when there is something to fix. */
-const ACTION: Record<State, { label: string; variant: "secondary" | "warning" | "destructive" }> = {
+/** The card's button answers its tag. Every "Fix now" is the danger button. */
+const ACTION: Record<State, { label: string; variant: "secondary" | "destructive" }> = {
   good: { label: "Review", variant: "secondary" },
-  improve: { label: "Fix now", variant: "warning" },
+  improve: { label: "Fix now", variant: "destructive" },
   low: { label: "Fix now", variant: "destructive" },
   unset: { label: "Fix now", variant: "destructive" },
   noProductInfo: { label: "Fix now", variant: "destructive" },

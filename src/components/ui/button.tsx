@@ -40,9 +40,6 @@ const buttonVariants = cva(
           "h-auto border-transparent bg-transparent px-0 font-cta text-link underline-offset-4 hover:bg-transparent hover:text-link-hover hover:underline active:bg-transparent disabled:bg-transparent",
         destructive:
           "border border-destructive bg-background font-cta text-destructive hover:bg-danger-bg active:bg-danger-bg",
-        // Status-specific actions only — outlined like destructive, in amber
-        warning:
-          "border border-warning-solid bg-background font-cta text-warning-fg hover:bg-warning-bg active:bg-warning-bg",
         destructiveInverted:
           "border border-destructive bg-destructive font-cta text-destructive-foreground hover:bg-destructive/90 active:bg-destructive/80",
         destructiveShadow:
