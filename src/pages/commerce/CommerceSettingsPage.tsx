@@ -45,6 +45,7 @@ import {
   UserCircle,
   Users,
 } from "@/components/icons/protoLucide";
+import { BadgeDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -61,6 +62,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import TopBarActions from "@/components/layout/TopBarActions";
 import LinkEventsV4 from "./GetStartedLinkEventsV4";
 import UseCasePill from "./UseCasePill";
+import { Badge as DsBadge, Button as DsButton } from "./enrichDs";
 import { cn } from "@/lib/utils";
 
 type Icon = ComponentType<{ className?: string }>;
@@ -99,7 +101,7 @@ const INITIAL: Integration[] = [
     { name: "Prestashop", icon: Package, state: "disabled" as const },
     { name: "Magento", icon: Blocks, state: "disabled" as const },
     { name: "Catalog API", icon: CodeXml, state: "disabled" as const },
-    { name: "Google Sheet", icon: Rows3, state: "connected" as const, connectedAt: "Dec 23, 11:12", managed: true },
+    { name: "Google Sheet", icon: Rows3, state: "connected" as const, connectedAt: "Dec 23, 11:12 AM", managed: true },
     { name: "Manual Upload", icon: FileText, state: "disabled" as const },
   ].map(make("catalog")),
   ...[
@@ -109,7 +111,7 @@ const INITIAL: Integration[] = [
     { name: "Adobe analytics", icon: PieChart, state: "disabled" as const },
     { name: "Matomo", icon: LineChart, state: "disabled" as const },
     { name: "SFTP analytics feed", icon: Database, state: "available" as const },
-    { name: "Random data", icon: FlaskConical, state: "connected" as const, connectedAt: "Dec 23, 11:12", managed: true },
+    { name: "Random data", icon: FlaskConical, state: "connected" as const, connectedAt: "Dec 23, 11:12 AM", managed: true },
   ].map(make("analytics")),
 ];
 
@@ -140,17 +142,17 @@ const SETTINGS_CASES: { id: SettingsCase; label: string; note: string }[] = [
   { id: "noneConnected", label: "No analytics connected", note: "Nothing to enrich yet" },
 ];
 const CASE_SETUP: Record<SettingsCase, { connected: string[]; enrichment: Enrichment }> = {
-  twoEnriched: { connected: ["Wingify Data 360", "Random data"], enrichment: { lastChecked: "today, 06:00", pending: [] } },
+  twoEnriched: { connected: ["Wingify Data 360", "Random data"], enrichment: { lastChecked: "today, 6:00 AM", pending: [] } },
   oneNotEnriched: {
     connected: ["Wingify Data 360", "Random data"],
-    enrichment: { lastChecked: "today, 06:00", pending: ["Random data"] },
+    enrichment: { lastChecked: "today, 6:00 AM", pending: ["Random data"] },
   },
   needsFix: {
     connected: ["Wingify Data 360", "Random data"],
-    enrichment: { lastChecked: "today, 06:00", pending: [], needsFix: ["Random data"] },
+    enrichment: { lastChecked: "today, 6:00 AM", pending: [], needsFix: ["Random data"] },
   },
-  oneConnected: { connected: ["Random data"], enrichment: { lastChecked: "today, 06:00", pending: [] } },
-  noneConnected: { connected: [], enrichment: { lastChecked: "today, 06:00", pending: [] } },
+  oneConnected: { connected: ["Random data"], enrichment: { lastChecked: "today, 6:00 AM", pending: [] } },
+  noneConnected: { connected: [], enrichment: { lastChecked: "today, 6:00 AM", pending: [] } },
 };
 /** The analytics list for a case: the case's tools connected, the rest as they start out. */
 const analyticsFor = (c: SettingsCase, list: Integration[]): Integration[] =>
@@ -158,7 +160,7 @@ const analyticsFor = (c: SettingsCase, list: Integration[]): Integration[] =>
     if (i.kind !== "analytics") return i;
     const base = INITIAL.find((x) => x.slug === i.slug)!;
     if (CASE_SETUP[c].connected.includes(i.name))
-      return { ...base, state: "connected", connectedAt: base.connectedAt ?? "Dec 23, 11:12", managed: true };
+      return { ...base, state: "connected", connectedAt: base.connectedAt ?? "Dec 23, 11:12 AM", managed: true };
     return base.state === "connected" ? { ...base, state: "available", connectedAt: undefined, managed: false } : base;
   });
 
@@ -168,7 +170,7 @@ export default function CommerceSettingsPage() {
   const tab = TABS.some((t) => t.slug === requested) ? requested! : DEFAULT_TAB;
 
   const [integrations, setIntegrations] = useState(INITIAL);
-  const [enrichment, setEnrichment] = useState<Enrichment>({ lastChecked: "today, 06:00", pending: [] });
+  const [enrichment, setEnrichment] = useState<Enrichment>({ lastChecked: "today, 6:00 AM", pending: [] });
   const [useCase, setUseCase] = useState<SettingsCase>("twoEnriched");
   const pickCase = (c: SettingsCase) => {
     setUseCase(c);
@@ -363,14 +365,16 @@ function AnalyticsIntegrations({
 }) {
   const connected = items.filter((i) => i.state === "connected");
   const others = items.filter((i) => i.state !== "connected");
+  /** One black button in the section: the first tool that needs the user. */
+  const needsWork = connected.find((i) => enrichment.pending.includes(i.name) || enrichment.needsFix?.includes(i.name));
   return (
-    <Card className="p-8 shadow-none">
-      <h2 className="text-base font-semibold text-foreground">Analytics integrations</h2>
+    <Card className="rounded-lg p-8 shadow-none">
+      <h2 className="text-base font-medium tracking-normal text-foreground">Analytics integrations</h2>
 
       {connected.length > 0 && (
         <section className="mt-6">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h3 className="text-sm font-medium text-foreground">Connected</h3>
+            <h3 className="text-sm font-medium tracking-normal text-foreground">Connected</h3>
             <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
               <RefreshCw className="size-3" aria-hidden />
               Links to the 4,860 products in {catalog.join(" and ") || "your catalog"} are checked every day · last{" "}
@@ -386,24 +390,19 @@ function AnalyticsIntegrations({
               return (
                 <li key={source.slug} className="flex flex-wrap items-center gap-x-8 gap-y-3 px-5 py-4">
                   <div className="flex w-60 min-w-0 items-center gap-3">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
-                      <SourceIcon className="size-4 text-foreground" aria-hidden />
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+                      <SourceIcon className="size-5 text-foreground" aria-hidden />
                     </span>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-foreground">{source.name}</p>
                       {pending ? (
-                        <span className="mt-0.5 inline-flex items-center rounded-full bg-danger-bg px-2 text-xs font-medium text-danger-fg">
-                          Not enriched yet
-                        </span>
+                        <DsBadge tone="cherry" size="sm" className="mt-1">Not enriched yet</DsBadge>
                       ) : fix ? (
-                        <span className="mt-0.5 inline-flex items-center rounded-full bg-warning-bg px-2 text-xs font-medium text-warning-fg">
-                          Needs improvement
-                        </span>
+                        <DsBadge tone="amber" size="sm" className="mt-1">Needs improvement</DsBadge>
                       ) : (
-                        <span className="mt-0.5 inline-flex items-center gap-1.5 rounded-full bg-success-bg px-2 text-xs font-medium text-success-fg">
-                          <span className="size-1.5 rounded-full bg-success-solid" aria-hidden />
-                          Enriched
-                        </span>
+                        <DsBadge tone="green" size="sm" className="mt-1">
+                          <BadgeDot /> Enriched
+                        </DsBadge>
                       )}
                     </div>
                   </div>
@@ -414,34 +413,37 @@ function AnalyticsIntegrations({
                         <dt className="text-xs text-muted-foreground">{label}</dt>
                         <dd
                           className={cn(
-                            "mt-0.5 text-sm font-medium tabular-nums",
+                            "mt-0.5 text-sm font-medium",
                             fix && rates[i] < 90 ? "text-warning-fg" : "text-foreground"
                           )}
                         >
-                          {pending ? <span className="text-muted-foreground">Not linked</span> : `${rates[i]}% linked`}
+                          {pending ? <span className="text-muted-foreground">Not linked</span> : <><span className="font-numeric">{rates[i]}%</span> linked</>}
                         </dd>
                       </div>
                     ))}
                   </dl>
 
-                  <div className="ml-auto flex items-center gap-2">
-                    <Button
-                      variant={pending || fix ? "default" : "outline"}
-                      size="sm"
-                      className="w-36 gap-1.5"
-                      onClick={() => onEnrich(source)}
-                    >
-                      {pending ? "Enrich catalog" : fix ? "Fix links" : "Review links"}
-                      <ArrowRight className="size-3.5" aria-hidden />
-                    </Button>
+                  <div className={cn("ml-auto flex items-center justify-end gap-2", needsWork && "w-[184px]")}>
+                    {/* Only when there's something to do. Links of an enriched tool open from Edit connection. */}
+                    {(pending || fix) && (
+                      <DsButton
+                        variant={source === needsWork ? "default" : "outline"}
+                        size="sm"
+                        className="w-36 gap-1.5"
+                        onClick={() => onEnrich(source)}
+                      >
+                        {pending ? "Enrich catalog" : "Fix links"}
+                        <ArrowRight className="size-3.5" aria-hidden />
+                      </DsButton>
+                    )}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="size-8" aria-label={`${source.name} options`}>
+                        <DsButton variant="ghost" size="icon" className="size-8" aria-label={`${source.name} options`}>
                           <MoreHorizontal className="size-4" />
-                        </Button>
+                        </DsButton>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem>Edit connection</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => onEnrich(source)}>Edit connection</DropdownMenuItem>
                         <DropdownMenuItem>Sync now</DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem>Disconnect</DropdownMenuItem>
@@ -457,7 +459,7 @@ function AnalyticsIntegrations({
 
       {others.length > 0 && (
         <section className="mt-8">
-          <h3 className="text-sm font-medium text-foreground">{connected.length > 0 ? "Add another" : "Connect one to enrich your catalog"}</h3>
+          <h3 className="text-sm font-medium tracking-normal text-foreground">{connected.length > 0 ? "Add another" : "Connect one to enrich your catalog"}</h3>
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {others.map((item) => (
               <IntegrationTile
@@ -573,7 +575,7 @@ function IntegrationTile({
             size="sm"
             disabled={state === "disabled"}
             onClick={onConnect}
-            className={cn("gap-2", state === "disabled" && "bg-muted")}
+            className={cn("gap-2", state === "disabled" && "bg-muted", kind === "analytics" && "rounded-sm")}
           >
             Connect
             <ArrowRight className="size-4" aria-hidden />
