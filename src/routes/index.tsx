@@ -113,6 +113,7 @@ import CommerceSettingsPage from "../pages/commerce/CommerceSettingsPage";
 import RecommendationPage from "../pages/commerce/RecommendationPage";
 import RecommendationDetailPage from "../pages/commerce/RecommendationDetailPage";
 import RecommendationReportPage from "../pages/commerce/RecommendationReportPage";
+import RecommendationsReportingPage from "../pages/commerce/RecommendationsReportingPage";
 import WingzChatShell from "../components/wingz/WingzChatShell";
 import WingzChatPage from "../pages/wingz/WingzChatPage";
 import WingzAgentsPage from "../pages/wingz/WingzAgentsPage";
@@ -175,6 +176,7 @@ const PAGES: Partial<Record<string, ComponentType>> = {
   [`${COMMERCE_BASE}/search/configuration`]: SearchConfigurationPage,
   [`${COMMERCE_BASE}/get-started`]: GetStartedLinkEventsPage,
   [`${COMMERCE_BASE}/settings`]: CommerceSettingsPage,
+  [`${COMMERCE_BASE}/recommendations/reporting`]: RecommendationsReportingPage,
   "/commerce/recommendation": RecommendationPage,
   "/analytics/overview": withWingz(AnalyticsOverviewPage, AnalyticsStrip),
   "/analytics/browse": AnalyticsBrowsePage,
