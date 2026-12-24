@@ -6,7 +6,7 @@
  *     Wide box: four blocks in a row.
  *   - Every number and its change share one baseline; the labels under them share another.
  * The rest of the page is light context. The floating "Use case" pill is a reviewer aid, not
- * product UI: ?numbers=short|typical|long and ?box=fit|wide|medium|narrow.
+ * product UI: ?numbers=short|typical|long. Resize the window to see the layouts change.
  */
 
 import type { ReactNode } from "react";
@@ -15,12 +15,11 @@ import { CalendarDays, Columns2, Filter, Info, Settings, TrendingUp } from "@/co
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import UseCasePill, { UseCaseSelect } from "./UseCasePill";
+import UseCasePill from "./UseCasePill";
 import { cn } from "@/lib/utils";
 
 type Figure = { value: string; change: string; label: string; info?: string; main?: boolean };
 type NumbersKey = "short" | "typical" | "long";
-type BoxKey = "fit" | "wide" | "medium" | "narrow";
 
 const LABELS: Omit<Figure, "value" | "change">[] = [
   { label: "of assisted revenue", main: true },
@@ -43,24 +42,10 @@ const NUMBERS: Record<NumbersKey, [string, string][]> = {
   long: [["€12.57M", "+15,494.9%"], ["100.00%", "+1,164.2%"], ["888.88K", "+15,494.9%"], ["100.00%", "+1,164.2%"]],
 };
 
-const BOX_WIDTH: Record<BoxKey, string> = {
-  fit: "",
-  wide: "w-[1120px]",
-  medium: "w-[720px]",
-  narrow: "w-[360px]",
-};
-
 const NUMBER_CASES: { id: NumbersKey; label: string; note: string }[] = [
   { id: "short", label: "Short numbers", note: "€57K, +4.2%" },
   { id: "typical", label: "Typical numbers", note: "€8M, -6.4%" },
   { id: "long", label: "Very long numbers", note: "€12.57M, +15,494.9%" },
-];
-
-const BOX_CASES: { id: BoxKey; label: string; note: string }[] = [
-  { id: "fit", label: "Box fits window", note: "Resize the window to see it change" },
-  { id: "wide", label: "Wide box", note: "Four numbers in a row" },
-  { id: "medium", label: "Medium box", note: "Two rows, two columns" },
-  { id: "narrow", label: "Narrow box", note: "One column" },
 ];
 
 function pick<T extends string>(raw: string | null, options: Record<T, unknown>, fallback: T): T {
@@ -70,7 +55,6 @@ function pick<T extends string>(raw: string | null, options: Record<T, unknown>,
 export default function RecommendationsReportingPage() {
   const [params, setParams] = useSearchParams();
   const numbers = pick<NumbersKey>(params.get("numbers"), NUMBERS, "typical");
-  const box = pick<BoxKey>(params.get("box"), BOX_WIDTH, "fit");
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     next.set(key, value);
@@ -100,14 +84,8 @@ export default function RecommendationsReportingPage() {
         </div>
 
         <div className="flex-1 bg-muted px-8 py-8 [container-type:inline-size]">
-          <div
-            className={cn(
-              "gap-8",
-              /* Fixed box widths: the catalog card sits on the right, and drops below only when it has no room. */
-              box === "fit" ? "grid grid-cols-1 [@container(min-width:960px)]:grid-cols-[2fr_1fr]" : "flex flex-wrap"
-            )}
-          >
-            <section className={cn("flex min-w-0 max-w-full flex-col", BOX_WIDTH[box])}>
+          <div className="grid grid-cols-1 gap-8 [@container(min-width:960px)]:grid-cols-[2fr_1fr]">
+            <section className="flex min-w-0 flex-col">
               <SectionTitle
                 title="Direct contribution"
                 info="Revenue and orders from shoppers who clicked a recommendation, then bought."
@@ -119,13 +97,7 @@ export default function RecommendationsReportingPage() {
               />
               <DirectContribution figures={figures} />
             </section>
-            <section
-              className={cn(
-                "flex min-w-0 flex-col",
-                (box === "wide" || box === "medium") && "flex-[1_1_300px]",
-                box === "narrow" && "w-full max-w-[360px]"
-              )}
-            >
+            <section className="flex min-w-0 flex-col">
               <SectionTitle
                 title="Part of the catalog displayed"
                 info="Share of your products shown at least once in a recommendation."
@@ -159,7 +131,6 @@ export default function RecommendationsReportingPage() {
         value={numbers}
         onChange={(v) => set("numbers", v)}
         options={NUMBER_CASES}
-        extra={<UseCaseSelect label="Box width" value={box} onChange={(v) => set("box", v)} options={BOX_CASES} />}
       />
     </TooltipProvider>
   );

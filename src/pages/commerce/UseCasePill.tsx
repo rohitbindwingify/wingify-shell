@@ -2,7 +2,7 @@
  * Prototype-only: the floating "Use case" switcher. Drag its grip to move it anywhere on the
  * page; the spot is remembered across visits.
  */
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { GripVertical } from "@/components/icons/protoLucide";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SCENARIOS, type ScenarioId } from "@/data/commerceEventLinking";
@@ -18,7 +18,6 @@ export default function UseCasePill<T extends string = ScenarioId>({
   options = SCENARIOS as unknown as UseCase<T>[],
   defaultClassName = "bottom-5 right-5",
   label = "Use case",
-  extra,
 }: {
   value: T;
   onChange: (s: T) => void;
@@ -28,8 +27,6 @@ export default function UseCasePill<T extends string = ScenarioId>({
   defaultClassName?: string;
   /** Names the picker for screen readers. */
   label?: string;
-  /** A second picker (UseCaseSelect), for pages whose cases vary in two ways. */
-  extra?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(() => {
@@ -83,12 +80,11 @@ export default function UseCasePill<T extends string = ScenarioId>({
       </span>
       <span className="text-xs text-muted-foreground">Use case</span>
       <UseCaseSelect label={label} value={value} onChange={onChange} options={options} />
-      {extra}
     </div>
   );
 }
 
-export function UseCaseSelect<T extends string>({
+function UseCaseSelect<T extends string>({
   label,
   value,
   onChange,
