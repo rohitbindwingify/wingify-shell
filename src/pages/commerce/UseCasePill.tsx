@@ -2,7 +2,7 @@
  * Prototype-only: the floating "Use case" switcher. Drag its grip to move it anywhere on the
  * page; the spot is remembered across visits.
  */
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { GripVertical } from "@/components/icons/protoLucide";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SCENARIOS, type ScenarioId } from "@/data/commerceEventLinking";
@@ -17,6 +17,8 @@ export default function UseCasePill<T extends string = ScenarioId>({
   onChange,
   options = SCENARIOS as unknown as UseCase<T>[],
   defaultClassName = "bottom-5 right-5",
+  label = "Use case",
+  extra,
 }: {
   value: T;
   onChange: (s: T) => void;
@@ -24,6 +26,10 @@ export default function UseCasePill<T extends string = ScenarioId>({
   options?: UseCase<T>[];
   /** Where it sits before it's ever moved. */
   defaultClassName?: string;
+  /** Names the picker for screen readers. */
+  label?: string;
+  /** A second picker (UseCaseSelect), for pages whose cases vary in two ways. */
+  extra?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(() => {
@@ -76,19 +82,36 @@ export default function UseCasePill<T extends string = ScenarioId>({
         <GripVertical className="size-3.5" aria-hidden />
       </span>
       <span className="text-xs text-muted-foreground">Use case</span>
-      <Select value={value} onValueChange={(v) => onChange(v as T)}>
-        <SelectTrigger className="h-8 w-44 rounded-full border-0 bg-transparent text-xs shadow-none">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent align="end" side="top">
-          {options.map((s) => (
-            <SelectItem key={s.id} value={s.id} className="text-xs">
-              <span className="font-medium">{s.label}</span>
-              <span className="block text-muted-foreground">{s.note}</span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <UseCaseSelect label={label} value={value} onChange={onChange} options={options} />
+      {extra}
     </div>
+  );
+}
+
+export function UseCaseSelect<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: T;
+  onChange: (s: T) => void;
+  options: UseCase<T>[];
+}) {
+  return (
+    <Select value={value} onValueChange={(v) => onChange(v as T)}>
+      <SelectTrigger aria-label={label} className="h-8 w-44 rounded-full border-0 bg-transparent text-xs shadow-none">
+        <SelectValue>{options.find((s) => s.id === value)?.label}</SelectValue>
+      </SelectTrigger>
+      <SelectContent align="end" side="top">
+        {options.map((s) => (
+          <SelectItem key={s.id} value={s.id} className="text-xs">
+            <span className="font-medium">{s.label}</span>
+            <span className="block text-muted-foreground">{s.note}</span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

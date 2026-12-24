@@ -5,8 +5,8 @@
  *   - Narrow box: one column. Medium box: revenue row + transactions row, two equal columns.
  *     Wide box: four blocks in a row.
  *   - Every number and its change share one baseline; the labels under them share another.
- * The rest of the page is light context. "Preview options" is a reviewer aid, not product UI:
- * ?numbers=short|typical|long and ?box=fit|wide|medium|narrow.
+ * The rest of the page is light context. The floating "Use case" pill is a reviewer aid, not
+ * product UI: ?numbers=short|typical|long and ?box=fit|wide|medium|narrow.
  */
 
 import type { ReactNode } from "react";
@@ -14,8 +14,8 @@ import { useSearchParams } from "react-router-dom";
 import { CalendarDays, Columns2, Filter, Info, Settings, TrendingUp } from "@/components/icons/protoLucide";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import UseCasePill, { UseCaseSelect } from "./UseCasePill";
 import { cn } from "@/lib/utils";
 
 type Figure = { value: string; change: string; label: string; info?: string; main?: boolean };
@@ -50,14 +50,27 @@ const BOX_WIDTH: Record<BoxKey, string> = {
   narrow: "w-[360px]",
 };
 
+const NUMBER_CASES: { id: NumbersKey; label: string; note: string }[] = [
+  { id: "short", label: "Short numbers", note: "€57K, +4.2%" },
+  { id: "typical", label: "Typical numbers", note: "€8M, -6.4%" },
+  { id: "long", label: "Very long numbers", note: "€12.57M, +15,494.9%" },
+];
+
+const BOX_CASES: { id: BoxKey; label: string; note: string }[] = [
+  { id: "fit", label: "Box fits window", note: "Resize the window to see it change" },
+  { id: "wide", label: "Wide box", note: "Four numbers in a row" },
+  { id: "medium", label: "Medium box", note: "Two rows, two columns" },
+  { id: "narrow", label: "Narrow box", note: "One column" },
+];
+
 function pick<T extends string>(raw: string | null, options: Record<T, unknown>, fallback: T): T {
   return raw && raw in options ? (raw as T) : fallback;
 }
 
 export default function RecommendationsReportingPage() {
   const [params, setParams] = useSearchParams();
-  const numbers = pick(params.get("numbers"), NUMBERS, "typical");
-  const box = pick(params.get("box"), BOX_WIDTH, "fit");
+  const numbers = pick<NumbersKey>(params.get("numbers"), NUMBERS, "typical");
+  const box = pick<BoxKey>(params.get("box"), BOX_WIDTH, "fit");
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     next.set(key, value);
@@ -87,26 +100,11 @@ export default function RecommendationsReportingPage() {
         </div>
 
         <div className="flex-1 bg-muted px-8 py-8 [container-type:inline-size]">
-          <div className="mb-8 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-dashed border-border-strong px-4 py-3 text-sm">
-            <span className="font-medium text-foreground">Preview options</span>
-            <Choice
-              label="Numbers"
-              value={numbers}
-              onChange={(v) => set("numbers", v)}
-              options={[["short", "Short"], ["typical", "Typical"], ["long", "Very long"]]}
-            />
-            <Choice
-              label="Box width"
-              value={box}
-              onChange={(v) => set("box", v)}
-              options={[["fit", "Fit window"], ["wide", "Wide"], ["medium", "Medium"], ["narrow", "Narrow"]]}
-            />
-          </div>
-
           <div
             className={cn(
-              "grid grid-cols-1 gap-8",
-              box === "fit" && "[@container(min-width:960px)]:grid-cols-[2fr_1fr]"
+              "gap-8",
+              /* Fixed box widths: the catalog card sits on the right, and drops below only when it has no room. */
+              box === "fit" ? "grid grid-cols-1 [@container(min-width:960px)]:grid-cols-[2fr_1fr]" : "flex flex-wrap"
             )}
           >
             <section className={cn("flex min-w-0 max-w-full flex-col", BOX_WIDTH[box])}>
@@ -121,7 +119,13 @@ export default function RecommendationsReportingPage() {
               />
               <DirectContribution figures={figures} />
             </section>
-            <section className="flex min-w-0 flex-col">
+            <section
+              className={cn(
+                "flex min-w-0 flex-col",
+                (box === "wide" || box === "medium") && "flex-[1_1_300px]",
+                box === "narrow" && "w-full max-w-[360px]"
+              )}
+            >
               <SectionTitle
                 title="Part of the catalog displayed"
                 info="Share of your products shown at least once in a recommendation."
@@ -150,6 +154,13 @@ export default function RecommendationsReportingPage() {
           </div>
         </div>
       </div>
+      <UseCasePill
+        label="Numbers"
+        value={numbers}
+        onChange={(v) => set("numbers", v)}
+        options={NUMBER_CASES}
+        extra={<UseCaseSelect label="Box width" value={box} onChange={(v) => set("box", v)} options={BOX_CASES} />}
+      />
     </TooltipProvider>
   );
 }
@@ -261,20 +272,5 @@ function ChartCard({ title, info, value, change, bars }: { title: string; info: 
         </div>
       </Card>
     </section>
-  );
-}
-
-function Choice({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-muted-foreground">{label}</span>
-      <Tabs value={value} onValueChange={onChange}>
-        <TabsList variant="segmented" aria-label={label}>
-          {options.map(([v, text]) => (
-            <TabsTrigger key={v} value={v}>{text}</TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
-    </div>
   );
 }
