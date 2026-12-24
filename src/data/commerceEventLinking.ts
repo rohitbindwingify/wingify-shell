@@ -82,6 +82,7 @@ export interface EventSetup {
 
 export type ScenarioId =
   | "typical"
+  | "twoTools"
   | "healthy"
   | "variants"
   | "purchasesNoProducts"
@@ -91,12 +92,41 @@ export type ScenarioId =
 
 export const SCENARIOS: { id: ScenarioId; label: string; note: string }[] = [
   { id: "typical", label: "Typical store", note: "Add to cart and purchases share a pair that needs one fix" },
+  { id: "twoTools", label: "Two analytics tools", note: "Each tool is linked on its own; Continue waits for both" },
   { id: "healthy", label: "Everything linked", note: "All events above 90%" },
   { id: "variants", label: "Add to cart uses variant codes", note: "Add to cart events send size codes" },
   { id: "purchasesNoProducts", label: "Purchases without products", note: "Orders don’t say what was bought; the tech team must fix it" },
   { id: "notConfident", label: "Auto-link not sure", note: "We couldn’t link on our own; you pick the fields" },
   { id: "detecting", label: "First detection running", note: "Right after analytics is connected" },
   { id: "noAnalytics", label: "Analytics not connected", note: "Step can’t start yet" },
+];
+
+/** An analytics tool the store connected. */
+export interface AnalyticsSource {
+  id: string;
+  name: string;
+  property: string;
+  synced: string;
+}
+
+/** "Two analytics tools": each tool sends its own events, so each has its own links and numbers. */
+export const CONNECTED_TOOLS: (AnalyticsSource & { scenario: ScenarioId; volumes: Record<EventId, number> })[] = [
+  {
+    id: "ga4",
+    name: "Google Analytics 4",
+    property: "louisvuitton.com (G-8KD2LV41QX)",
+    synced: "5 min ago",
+    scenario: "typical",
+    volumes: { view: 10000, cart: 4210, purchase: 1597 },
+  },
+  {
+    id: "data360",
+    name: "Wingify Data 360",
+    property: "louisvuitton.com",
+    synced: "2 min ago",
+    scenario: "healthy",
+    volumes: { view: 9640, cart: 4075, purchase: 1582 },
+  },
 ];
 
 export const MIN_EVENTS = 100;

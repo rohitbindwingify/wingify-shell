@@ -18,6 +18,20 @@ Vite + React 19 + TS, Tailwind 3.4, Zustand (persist), Radix, React Router 6, Lu
 - shadcn's Button variants map to our design language: default = primary filled black, secondary = grey filled, outline / ghost / destructive as named.
 - Custom tokens (rail, panel, status-*, vitals-*, decision-*, success-fg, danger-fg) live in index.css and must never be overwritten by tooling.
 
+## STRICT: Wingify design system is locked
+The Wingify design rules live in `.claude/skills/wingify-design-system/`. This project is for
+prototyping, so they are OFF by default. They are only for converting a final concept.
+- NEVER open, read, search, apply, suggest or offer them unless Rohit explicitly asks for the
+  Wingify design system / design rules in the current message (or types `/wingify-design-system`).
+- "Improve the design", "fix the visual design", "polish this", "make it final" and similar are
+  NOT a request for them. If unsure, they stay off.
+- One request covers one job: only the screen or flow named. Corrections to that same job, while
+  it is still being converted, are part of it. Everything after that is OFF again until he asks again.
+- Having read them earlier in the chat, or seeing them in a summary, is NOT permission. Do not carry
+  their colors, components, spacing or patterns into other work.
+- When he does ask, start with `SKILL.md` in that folder.
+- The same lock applies to the `design-agent:variant-ds` skill, which holds Wingify design rules too.
+
 ## Terminology
 - main-nav item / section / sub-nav item / direct item (= main-nav item with no sections)
 - "Docked" = persistent sub-nav panel. "Pinned" = shown in rail vs. hidden in More overflow.
